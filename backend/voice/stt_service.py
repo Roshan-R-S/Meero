@@ -43,6 +43,28 @@ class STTService:
             return self._transcribe_whisper(audio)
         raise STTUnavailableError(f"Unsupported local STT provider: {self.provider}")
 
+    def transcribe_keywords(self, audio: bytes, phrases: tuple[str, ...]) -> str:
+        """Recognize a short local wake vocabulary when Vosk is installed."""
+        validate_wav_bytes(audio)
+        if not phrases:
+            return ""
+        if self.provider != "vosk":
+            return self.transcribe(audio)
+
+        try:
+            from vosk import KaldiRecognizer
+        except ImportError as exc:
+            raise STTUnavailableError("Vosk is not installed") from exc
+
+        grammar = json.dumps([*phrases, "[unk]"])
+        with self._inference_lock:
+            model = self._get_vosk_model()
+            with temporary_wav(audio) as path, wave.open(str(path), "rb") as wav_file:
+                recognizer = KaldiRecognizer(model, wav_file.getframerate(), grammar)
+                while chunk := wav_file.readframes(4000):
+                    recognizer.AcceptWaveform(chunk)
+                return json.loads(recognizer.FinalResult()).get("text", "").strip()
+
     def _model_path(self) -> str:
         if self.provider == "faster-whisper":
             return getattr(config, "WHISPER_MODEL_PATH", "")

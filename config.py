@@ -2,6 +2,7 @@
 import os
 import json
 import shutil
+import sys
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -54,8 +55,35 @@ ASSISTANT_NAME = "Meero"
 USER_NAME = os.environ.get("MEERO_USER_NAME", "User")
 
 # Paths
-DATA_DIR = os.path.join(BASE_DIR, "data")
+# Source checkouts keep state in the repository data directory. Frozen desktop
+# packages use a per-user writable directory unless MEERO_DATA_DIR overrides it.
+def _resolve_data_dir() -> str:
+    configured = os.environ.get("MEERO_DATA_DIR")
+    if configured:
+        resolved = os.path.abspath(os.path.expanduser(configured))
+    elif getattr(sys, "frozen", False):
+        local_app_data = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        resolved = os.path.join(local_app_data, "Meero", "data")
+    else:
+        resolved = os.path.join(BASE_DIR, "data")
+    os.makedirs(resolved, exist_ok=True)
+    return resolved
+
+
+DATA_DIR = _resolve_data_dir()
 INTENTS_FILE = os.path.join(DATA_DIR, "intents.json")
+
+
+def _resolve_frontend_dist_dir() -> str:
+    configured = os.environ.get("MEERO_FRONTEND_DIST_DIR")
+    if configured:
+        return os.path.abspath(os.path.expanduser(configured))
+    package_root = getattr(sys, "_MEIPASS", BASE_DIR) if getattr(sys, "frozen", False) else BASE_DIR
+    return os.path.join(package_root, "frontend", "dist")
+
+
+FRONTEND_DIST_DIR = _resolve_frontend_dist_dir()
+SERVE_FRONTEND = _env_bool("SERVE_FRONTEND", bool(getattr(sys, "frozen", False)))
 # Default model locations live under the `models/` directory. The training
 # script will write versioned artifacts and also update the canonical
 # filenames below so the app always loads the latest model by default.
@@ -113,6 +141,8 @@ def _resolve_local_llm_model_path():
 
 
 LLM_MODEL_PATH = _resolve_local_llm_model_path()
+# Optional checksum manifest produced by the Windows release build.
+MODEL_RELEASE_MANIFEST_PATH = os.environ.get("MODEL_RELEASE_MANIFEST_PATH", "")
 
 
 def _resolve_teacher_model_paths():
@@ -179,6 +209,11 @@ PROTECT_METRICS = _env_bool("PROTECT_METRICS", False)
 APP_LAUNCH_ALLOWLIST = tuple(_env_list("APP_LAUNCH_ALLOWLIST", []))
 APP_CLOSE_ALLOWLIST = tuple(_env_list("APP_CLOSE_ALLOWLIST", []))
 APP_FORCE_CLOSE_ALLOWLIST = tuple(_env_list("APP_FORCE_CLOSE_ALLOWLIST", []))
+ACTIONS_TIMEOUT_SECONDS = float(os.environ.get("ACTIONS_TIMEOUT_SECONDS", "10"))
+COMMAND_MAX_IN_FLIGHT = int(os.environ.get("COMMAND_MAX_IN_FLIGHT", "8"))
+COMMAND_DEDUP_TTL_SECONDS = float(os.environ.get("COMMAND_DEDUP_TTL_SECONDS", "300"))
+COMMAND_DEDUP_MAX_ENTRIES = int(os.environ.get("COMMAND_DEDUP_MAX_ENTRIES", "256"))
+APPROVAL_TTL_SECONDS = float(os.environ.get("APPROVAL_TTL_SECONDS", "120"))
 
 # Neural net confidence threshold (0.0 - 1.0) used to decide whether to use the
 # neural net's answer or fall back to the LLM. Keep high if you prefer LLMs.
@@ -188,6 +223,38 @@ NEURAL_NET_CONFIDENCE_THRESHOLD = 0.8
 # compressed into a lightweight summary for LLM fallback context.
 MEMORY_MAX_INTERACTIONS = int(os.environ.get("MEMORY_MAX_INTERACTIONS", "20"))
 MEMORY_SUMMARY_MAX_CHARS = int(os.environ.get("MEMORY_SUMMARY_MAX_CHARS", "1200"))
+MEMORY_CONTEXT_TOKEN_BUDGET = int(os.environ.get("MEMORY_CONTEXT_TOKEN_BUDGET", "300"))
+KNOWLEDGE_CONTEXT_TOKEN_BUDGET = int(os.environ.get("KNOWLEDGE_CONTEXT_TOKEN_BUDGET", "450"))
+FACT_DB_PATH = os.environ.get("FACT_DB_PATH", os.path.join(DATA_DIR, "facts.db"))
+TASK_DB_PATH = os.environ.get("TASK_DB_PATH", os.path.join(DATA_DIR, "tasks.db"))
+TASK_MAX_STEPS = int(os.environ.get("TASK_MAX_STEPS", "8"))
+TASK_MAX_STEP_ARGUMENT_BYTES = int(os.environ.get("TASK_MAX_STEP_ARGUMENT_BYTES", "8192"))
+TASK_MAX_RUNTIME_SECONDS = float(os.environ.get("TASK_MAX_RUNTIME_SECONDS", "30"))
+KNOWLEDGE_DOCUMENT_ROOTS = tuple(_env_list("KNOWLEDGE_DOCUMENT_ROOTS", [os.path.join(BASE_DIR, "docs")]))
+KNOWLEDGE_MAX_FILES = int(os.environ.get("KNOWLEDGE_MAX_FILES", "250"))
+KNOWLEDGE_MAX_FILE_BYTES = int(os.environ.get("KNOWLEDGE_MAX_FILE_BYTES", str(512 * 1024)))
+KNOWLEDGE_RESULT_CHAR_BUDGET = int(os.environ.get("KNOWLEDGE_RESULT_CHAR_BUDGET", "1800"))
+# Explicit local perception. Screen capture and accessibility snapshots are
+# disabled until the desktop owner enables them and confirms each request.
+PERCEPTION_ENABLED = _env_bool("PERCEPTION_ENABLED", False)
+PERCEPTION_APPROVAL_TTL_SECONDS = float(os.environ.get("PERCEPTION_APPROVAL_TTL_SECONDS", "60"))
+PERCEPTION_DB_PATH = os.environ.get("PERCEPTION_DB_PATH", os.path.join(DATA_DIR, "perception.db"))
+PERCEPTION_SCREENSHOT_DIR = os.environ.get("PERCEPTION_SCREENSHOT_DIR", os.path.join(DATA_DIR, "screenshots"))
+PERCEPTION_MAX_IMAGE_BYTES = int(os.environ.get("PERCEPTION_MAX_IMAGE_BYTES", str(10 * 1024 * 1024)))
+PERCEPTION_MAX_OCR_CHARS = int(os.environ.get("PERCEPTION_MAX_OCR_CHARS", "4000"))
+PERCEPTION_ACCESSIBILITY_MAX_NODES = int(os.environ.get("PERCEPTION_ACCESSIBILITY_MAX_NODES", "100"))
+
+# External-content workflows stay narrow and disabled by default. Only an
+# explicitly allowlisted HTTPS origin may be opened after server-side approval.
+BROWSER_WORKFLOWS_ENABLED = _env_bool("BROWSER_WORKFLOWS_ENABLED", False)
+BROWSER_WORKFLOW_ALLOWED_ORIGINS = tuple(_env_list("BROWSER_WORKFLOW_ALLOWED_ORIGINS", []))
+
+# Calendar and mail are local previews only. No provider token or send/create
+# operation is implemented without a separately enrolled adapter.
+INTEGRATIONS_ENABLED = _env_bool("INTEGRATIONS_ENABLED", False)
+INTEGRATION_ALLOWED_SCOPES = tuple(_env_list("INTEGRATION_ALLOWED_SCOPES", []))
+INTEGRATION_DRAFTS_DB_PATH = os.environ.get("INTEGRATION_DRAFTS_DB_PATH", os.path.join(DATA_DIR, "integration_drafts.db"))
+INTEGRATION_DRAFT_MAX_BYTES = int(os.environ.get("INTEGRATION_DRAFT_MAX_BYTES", "16384"))
 
 # Neural Net Hyperparameters (shared between training and inference)
 NEURAL_NET_MAXLEN = 20
@@ -232,6 +299,13 @@ def _resolve_reference_audios() -> list[str]:
 
 VOICE_CLONE_REFERENCE_AUDIOS = _resolve_reference_audios()
 VOICE_STT_PROVIDER = os.environ.get("VOICE_STT_PROVIDER", "vosk").strip().lower()
+LOCAL_WAKE_WORD_ENABLED = _env_bool("LOCAL_WAKE_WORD_ENABLED", True)
+LOCAL_WAKE_PHRASES = tuple(
+    phrase.strip().lower()
+    for phrase in os.environ.get("LOCAL_WAKE_PHRASES", "hey meero").split(",")
+    if phrase.strip()
+)
+LOCAL_WAKE_CHECK_INTERVAL_MS = int(os.environ.get("LOCAL_WAKE_CHECK_INTERVAL_MS", "1000"))
 
 
 def _default_tts_provider() -> str:
@@ -289,4 +363,7 @@ VOICE_FAST_ACK_PROVIDER = os.environ.get("VOICE_FAST_ACK_PROVIDER", "piper").str
 VOICE_LLM_MAX_TOKENS = int(os.environ.get("VOICE_LLM_MAX_TOKENS", "96"))
 VOICE_STREAM_CHUNK_MIN_CHARS = int(os.environ.get("VOICE_STREAM_CHUNK_MIN_CHARS", "60"))
 VOICE_STREAM_CHUNK_MAX_CHARS = int(os.environ.get("VOICE_STREAM_CHUNK_MAX_CHARS", "180"))
+VOICE_WORKERS = int(os.environ.get("VOICE_WORKERS", "2"))
+VOICE_MAX_IN_FLIGHT = int(os.environ.get("VOICE_MAX_IN_FLIGHT", "4"))
+VOICE_TURN_REGISTRY_MAX = int(os.environ.get("VOICE_TURN_REGISTRY_MAX", "128"))
 

@@ -9,7 +9,8 @@ from typing import Callable, Optional
 from backend.schemas import CommandOutcome
 from backend.telemetry import log_audit_event
 import config
-from core.actions import ACTION_TIMEOUT_RESULT, Actions
+from core.action_result import ACTION_TIMEOUT_RESULT, ActionResult, ActionStatus, CancellationToken, FALLBACK_RESULT
+from core.actions import Actions
 from core.response_collector import ResponseCollector
 
 from .decision_trace import DecisionTrace
@@ -53,11 +54,17 @@ class AIOrchestrator:
         llm=None,
         conversation_history=None,
         memory_summary_fn: Optional[Callable[[], str]] = None,
+        knowledge_context_fn: Optional[Callable[[str], str]] = None,
         append_conversation_fn: Optional[Callable[[str, str], None]] = None,
         analyze_sentiment_fn: Optional[Callable[[str], str]] = None,
         client_is_local: bool = True,
+        command_id: Optional[str] = None,
+        session_id: str = "default",
+        on_text_delta: Optional[Callable[[str], None]] = None,
+        cancellation_token: CancellationToken | None = None,
     ) -> CommandOutcome:
         started = time.perf_counter()
+        cancellation_token = cancellation_token or CancellationToken()
         context = ExecutionContext.build(
             query,
             mode=mode,
@@ -67,7 +74,17 @@ class AIOrchestrator:
         )
         trace = DecisionTrace()
         metadata = {"engine": "actions"}
+        if command_id:
+            metadata["command_id"] = command_id
         outcome: Optional[CommandOutcome] = None
+        if cancellation_token.is_cancelled():
+            return self.outcome_builder.build(
+                "Voice turn cancelled.",
+                ActionStatus.CANCELLED.value,
+                sentiment="neutral",
+                metadata={"engine": "voice_turn", "fallback_reason": "turn_cancelled"},
+                trace=trace,
+            )
 
         try:
             response_collector = self.response_collector_factory()
@@ -78,7 +95,7 @@ class AIOrchestrator:
                 outcome = self.outcome_builder.build(
                     safety.response,
                     safety.action_status,
-                    sentiment="negative" if safety.action_status == "blocked" else "neutral",
+                    sentiment="negative" if safety.action_status == "denied" else "neutral",
                     pending_command=safety.pending_command,
                     metadata={"engine": "actions", "fallback_reason": safety.reason},
                     trace=trace,
@@ -88,34 +105,27 @@ class AIOrchestrator:
             trace.add("safety", "allowed")
             actions_started = time.perf_counter()
             action_timeout = getattr(config, "ACTIONS_TIMEOUT_SECONDS", 10.0)
+
             try:
                 future = _ACTIONS_EXECUTOR.submit(
                     actions.process_command,
                     context.routing_text,
                     input_func=(lambda: "yes") if context.confirm else (lambda: "None"),
                     exit_func=lambda: response_collector.speak("Disconnecting..."),
+                    confirmation_prechecked=True,
+                    cancellation_token=cancellation_token,
                 )
                 result = future.result(timeout=action_timeout)
             except concurrent.futures.TimeoutError:
+                cancellation_token.cancel()
+                future.cancel()
                 result = ACTION_TIMEOUT_RESULT
             actions_latency_ms = (time.perf_counter() - actions_started) * 1000
-            if result == ACTION_TIMEOUT_RESULT:
-                trace.add(
-                    "actions",
-                    "failed",
-                    reason=ACTION_TIMEOUT_RESULT,
-                    latency_ms=actions_latency_ms,
-                )
-                outcome = self.outcome_builder.build(
-                    response_collector.get_response() or "The desktop action timed out.",
-                    "error",
-                    sentiment="negative",
-                    metadata={"engine": "actions", "fallback_reason": ACTION_TIMEOUT_RESULT},
-                    trace=trace,
-                )
-                return outcome
-            if result == "neural_net_fallback":
+
+            if result == FALLBACK_RESULT:
                 metadata = {"engine": "fallback", "fallback_reason": "actions_unhandled"}
+                if command_id:
+                    metadata["command_id"] = command_id
                 trace.add(
                     "actions",
                     "unhandled",
@@ -123,6 +133,7 @@ class AIOrchestrator:
                     latency_ms=actions_latency_ms,
                 )
                 summary = self._memory_summary(memory_summary_fn)
+                knowledge_context = self._knowledge_context(knowledge_context_fn, context.raw_text)
                 response_text = self.fallback_policy.run(
                     routing_text=context.routing_text,
                     raw_text=context.raw_text,
@@ -130,30 +141,70 @@ class AIOrchestrator:
                     llm=llm,
                     history=conversation_history,
                     memory_summary=summary,
+                    knowledge_context=knowledge_context,
                     metadata=metadata,
                     trace=trace,
                     actions=actions,
                     mode=context.mode,
                     client_is_local=context.client_is_local,
+                    on_text_delta=on_text_delta,
+                    cancellation_token=cancellation_token,
+                    session_id=session_id,
+                    command_id=command_id,
                 )
+                if cancellation_token.is_cancelled():
+                    outcome = self.outcome_builder.build(
+                        "Voice turn cancelled.",
+                        ActionStatus.CANCELLED.value,
+                        sentiment="neutral",
+                        metadata={"engine": "voice_turn", "fallback_reason": "turn_cancelled"},
+                        trace=trace,
+                    )
+                    return outcome
+                action_status = metadata.pop("tool_action_status", ActionStatus.SUCCEEDED.value)
                 if not response_text:
                     response_text = "I am unable to process that request."
+                    action_status = ActionStatus.UNSUPPORTED.value
                     metadata.update(engine="none", fallback_reason="all_engines_failed")
                     trace.add("fallback", "failed", reason="all_engines_failed")
                 response_collector.speak(response_text)
+                sentiment = analyze_sentiment_fn(response_text) if analyze_sentiment_fn else "neutral"
+            elif isinstance(result, ActionResult):
+                trace.add(
+                    "actions",
+                    result.status.value,
+                    reason=result.detail or None,
+                    latency_ms=actions_latency_ms,
+                )
+                if result.status != ActionStatus.SUCCEEDED:
+                    outcome = self.outcome_builder.build(
+                        response_collector.get_response() or result.spoken or "I could not complete that action.",
+                        result.status.value,
+                        sentiment="negative" if result.status in {ActionStatus.DENIED, ActionStatus.FAILED, ActionStatus.TIMED_OUT} else "neutral",
+                        metadata={"engine": "actions", "fallback_reason": result.detail or None},
+                        trace=trace,
+                    )
+                    return outcome
+                action_status = ActionStatus.SUCCEEDED.value
+                sentiment = "neutral"
             else:
-                trace.add("actions", "selected", latency_ms=actions_latency_ms)
+                # Legacy actions are normalized by Actions.process_command, but
+                # keep this branch safe for injected third-party test doubles.
+                trace.add("actions", "failed", reason="invalid_action_result", latency_ms=actions_latency_ms)
+                outcome = self.outcome_builder.build(
+                    "I could not complete that action.",
+                    ActionStatus.FAILED.value,
+                    sentiment="negative",
+                    metadata={"engine": "actions", "fallback_reason": "invalid_action_result"},
+                    trace=trace,
+                )
+                return outcome
 
             final_response = response_collector.get_response() or "Done."
             self._append_conversation(append_conversation_fn, context.raw_text, final_response)
-            sentiment = (
-                analyze_sentiment_fn(final_response)
-                if (analyze_sentiment_fn and result == "neural_net_fallback")
-                else "neutral"
-            )
             outcome = self.outcome_builder.build(
                 final_response,
-                "success",
+                action_status,
                 sentiment=sentiment,
                 metadata=metadata,
                 trace=trace,
@@ -164,7 +215,7 @@ class AIOrchestrator:
             trace.add("orchestrator", "failed", reason=type(exc).__name__)
             outcome = self.outcome_builder.build(
                 "I encountered an internal error processing that command.",
-                "error",
+                ActionStatus.FAILED.value,
                 sentiment="negative",
                 metadata={"engine": "error", "fallback_reason": type(exc).__name__},
                 trace=trace,
@@ -196,6 +247,15 @@ class AIOrchestrator:
             logger.exception("Failed to read conversation summary")
             return ""
 
+    @staticmethod
+    def _knowledge_context(knowledge_context_fn: Optional[Callable[[str], str]], query: str) -> str:
+        if knowledge_context_fn is None:
+            return ""
+        try:
+            return knowledge_context_fn(query)
+        except Exception:
+            logger.exception("Failed to retrieve local document context")
+            return ""
     @staticmethod
     def _append_conversation(append_fn, query: str, response: str) -> None:
         if append_fn is None:

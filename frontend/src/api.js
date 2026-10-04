@@ -16,6 +16,22 @@ if (axios?.defaults) {
 
 const authHeaders = AUTH_VALUE ? { 'x-meero-api-key': AUTH_VALUE } : {};
 
+export const createCommandId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+};
+
+const getSessionId = () => {
+  if (typeof window === 'undefined') return 'default';
+  const key = 'meero.session_id';
+  let sessionId = window.sessionStorage.getItem(key);
+  if (!sessionId) {
+    sessionId = createCommandId();
+    window.sessionStorage.setItem(key, sessionId);
+  }
+  return sessionId;
+};
+
 const isBackendUnavailableError = (error) => {
   const message = String(error?.message || '').toLowerCase();
   const code = String(error?.code || '').toLowerCase();
@@ -39,16 +55,17 @@ export const sendCommand = async (command, options = {}) => {
     const response = await axios.post(`${API_URL}/command`, {
       command,
       mode: options.mode || 'voice',
-      confirm: Boolean(options.confirm),
-      pending_command: options.pendingCommand || null,
+      command_id: options.commandId || createCommandId(),
+      session_id: options.sessionId || getSessionId(),
+      approval_token: options.approvalToken || null,
     }, { headers: authHeaders });
     notifyServerReachable(true);
-    logger.log("[API] /command response:", response.data);
+    logger.log("[API] /command completed");
     return response.data;
-  } catch (error) {
-    logger.error("API Error:", error);
+  } catch {
+    logger.error("command_request_failed");
     notifyServerReachable(false);
-    return { response: "I cannot reach the server.", action_status: "error" };
+    return { response: "I cannot reach the server.", action_status: "failed" };
   }
 };
 
@@ -56,13 +73,17 @@ export const sendVoiceCommand = async (audio, options = {}) => {
   const form = new FormData();
   form.append('audio', audio, 'command.wav');
   form.append('synthesize', String(options.synthesize ?? true));
-  if (options.pendingCommand) form.append('pending_command', options.pendingCommand);
+  form.append('command_id', options.commandId || createCommandId());
+  form.append('session_id', options.sessionId || getSessionId());
+  if (options.approvalToken) form.append('approval_token', options.approvalToken);
   try {
-    const response = await axios.post(`${API_URL}/voice-command`, form, { headers: authHeaders });
+    const requestOptions = { headers: authHeaders };
+    if (options.signal) requestOptions.signal = options.signal;
+    const response = await axios.post(`${API_URL}/voice-command`, form, requestOptions);
     notifyServerReachable(true);
     return response.data;
   } catch (error) {
-    logger.error("Voice API Error:", error);
+    logger.error("voice_request_failed");
     notifyServerReachable(false);
     throw new Error(error.response?.data?.detail || "Local voice processing failed.");
   }
@@ -74,7 +95,9 @@ export const streamVoiceCommand = async (audio, options = {}, onEvent) => {
   form.append('synthesize', String(options.synthesize ?? true));
   form.append('audio_mode', options.audioMode || 'chunked');
   if (options.fastAck) form.append('fast_ack', 'true');
-  if (options.pendingCommand) form.append('pending_command', options.pendingCommand);
+  form.append('command_id', options.commandId || createCommandId());
+  form.append('session_id', options.sessionId || getSessionId());
+  if (options.approvalToken) form.append('approval_token', options.approvalToken);
 
   const headers = { ...authHeaders };
 
@@ -82,6 +105,7 @@ export const streamVoiceCommand = async (audio, options = {}, onEvent) => {
     method: 'POST',
     headers,
     body: form,
+    signal: options.signal,
   });
 
   if (!response.ok) {
@@ -107,8 +131,8 @@ export const streamVoiceCommand = async (audio, options = {}, onEvent) => {
       try {
         const event = JSON.parse(trimmed);
         onEvent?.(event);
-      } catch (err) {
-        logger.error('[API] Failed parsing NDJSON line:', trimmed, err);
+      } catch {
+        logger.error('voice_stream_event_parse_failed');
       }
     }
   }
@@ -123,6 +147,35 @@ export const streamVoiceCommand = async (audio, options = {}, onEvent) => {
   }
 };
 
+export const detectLocalWakeWord = async (audio, options = {}) => {
+  const form = new FormData();
+  form.append('audio', audio, 'wake.wav');
+  const response = await fetch(`${API_URL}/voice/wake-word`, {
+    method: 'POST',
+    headers: { ...authHeaders },
+    body: form,
+    signal: options.signal,
+  });
+  if (!response.ok) {
+    notifyServerReachable(false);
+    throw new Error(`HTTP ${response.status}: Wake detection failed`);
+  }
+  notifyServerReachable(true);
+  return response.json();
+};
+
+export const cancelVoiceTurn = async (commandId, options = {}) => {
+  if (!commandId) return false;
+  const response = await fetch(`${API_URL}/voice-turns/${encodeURIComponent(commandId)}/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
+    body: JSON.stringify({ session_id: options.sessionId || getSessionId() }),
+    signal: options.signal,
+  });
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error(`HTTP ${response.status}: Voice cancellation failed`);
+  return true;
+};
 export const streamVoiceSynthesis = async (text, onEvent, options = {}) => {
   const response = await fetch(`${API_URL}/voice/synthesize/stream`, {
     method: 'POST',
@@ -158,8 +211,8 @@ export const streamVoiceSynthesis = async (text, onEvent, options = {}) => {
       try {
         const event = JSON.parse(trimmed);
         onEvent?.(event);
-      } catch (err) {
-        logger.error('[API] Failed parsing NDJSON line:', trimmed, err);
+      } catch {
+        logger.error('voice_stream_event_parse_failed');
       }
     }
   }
@@ -172,7 +225,7 @@ export const getHealth = async () => {
     return { ...response.data, detailed: true };
   } catch (debugError) {
     if (!isBackendUnavailableError(debugError)) {
-      logger.log("Debug health unavailable; falling back to public health.", debugError);
+      logger.log("debug_health_unavailable");
     }
     try {
       const response = await axios.get(`${API_URL}/health`);
@@ -180,7 +233,7 @@ export const getHealth = async () => {
       return { ...response.data, detailed: false };
     } catch (error) {
       if (!isBackendUnavailableError(error)) {
-        logger.error("Health API Error:", error);
+        logger.error("health_request_failed");
       }
       notifyServerReachable(false);
       return null;
@@ -195,7 +248,7 @@ export const getSettings = async () => {
     return response.data;
   } catch (error) {
     if (!isBackendUnavailableError(error)) {
-      logger.error("Settings API Error:", error);
+      logger.error("settings_request_failed");
     }
     notifyServerReachable(false);
     return {};
@@ -209,7 +262,7 @@ export const getModelStatus = async () => {
     return response.data;
   } catch (error) {
     if (!isBackendUnavailableError(error)) {
-      logger.error("Model status API Error:", error);
+      logger.error("model_status_request_failed");
     }
     notifyServerReachable(false);
     return null;
@@ -223,7 +276,7 @@ export const saveSettings = async (settings) => {
     return response.data;
   } catch (error) {
     if (!isBackendUnavailableError(error)) {
-      logger.error("Save settings API Error:", error);
+      logger.error("settings_save_failed");
     }
     notifyServerReachable(false);
     return { status: "error" };
@@ -234,8 +287,8 @@ export const exportMemory = async () => {
   try {
     const response = await axios.get(`${API_URL}/memory`, { headers: authHeaders });
     return response.data;
-  } catch (error) {
-    logger.error("Export memory API Error:", error);
+  } catch {
+    logger.error("memory_export_failed");
     return null;
   }
 };
@@ -244,8 +297,8 @@ export const clearMemory = async () => {
   try {
     const response = await axios.delete(`${API_URL}/memory`, { headers: authHeaders });
     return response.data;
-  } catch (error) {
-    logger.error("Clear memory API Error:", error);
+  } catch {
+    logger.error("memory_clear_failed");
     return { status: "error" };
   }
 };

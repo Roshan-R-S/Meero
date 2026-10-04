@@ -18,7 +18,7 @@ const writeString = (view, offset, value) => {
   }
 };
 
-const encodeWav = (samples, sampleRate) => {
+export const encodeWav = (samples, sampleRate) => {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
   writeString(view, 0, "RIFF");
@@ -41,7 +41,7 @@ const encodeWav = (samples, sampleRate) => {
   return new Blob([view], { type: "audio/wav" });
 };
 
-const resample = (samples, inputRate, outputRate = 16000) => {
+export const resample = (samples, inputRate, outputRate = 16000) => {
   if (inputRate === outputRate) return samples;
   const outputLength = Math.max(1, Math.round(samples.length * outputRate / inputRate));
   const output = new Float32Array(outputLength);

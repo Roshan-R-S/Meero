@@ -6,6 +6,7 @@ import re
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -18,11 +19,30 @@ import wikipedia
 from . import media_control
 from . import reminder_service
 from . import window_manager
+from .action_result import (
+    ACTION_CANCELLED_RESULT,
+    ACTION_TIMEOUT_RESULT,
+    ActionCancelled,
+    ActionResult,
+    ActionStatus,
+    CancellationToken,
+    FALLBACK_RESULT,
+)
 from .actions_routing import COMMAND_ROUTE_SPECS, match_any_phrase, match_regex
 
 logger = logging.getLogger(__name__)
 
-ACTION_TIMEOUT_RESULT = "desktop_subprocess_timeout"
+_CompiledRouteSpec = tuple[tuple[re.Pattern[str], ...] | None, str, str | None]
+
+# Negative guards — queries containing these words are conceptual questions,
+# not desktop commands.  Used by _match_time, _match_volume, _match_schedule.
+_CONCEPT_EXCLUDE_RE = re.compile(
+    r"\b(explain|complexity|concept|theory|about|define|meaning"
+    r"|difference|compare|history|how does|why does|algorithm"
+    r"|what is a|what are|describe|example of|tutorial"
+    r"|in programming|in computer|in physics|in science)\b",
+    re.IGNORECASE,
+)
 
 
 class _UnavailablePyAutoGUI:
@@ -98,16 +118,17 @@ _COMPILED_ROUTE_PATTERNS = {
 
 
 class Actions:
-    _ROUTE_CACHE = None
+    _ROUTE_CACHE: list[_CompiledRouteSpec] | None = None
     _ROUTE_CACHE_LOCK = threading.Lock()
 
     def __init__(self, response_engine):
         self.speak = response_engine.speak
+        self._cancellation_token: CancellationToken | None = None
         self._command_routes = self._build_command_routes()
 
     @classmethod
-    def _compile_routes(cls):
-        compiled = []
+    def _compile_routes(cls) -> list[_CompiledRouteSpec]:
+        compiled: list[_CompiledRouteSpec] = []
         for spec in COMMAND_ROUTE_SPECS:
             if spec.matcher:
                 compiled.append((None, spec.handler, spec.matcher))
@@ -118,7 +139,7 @@ class Actions:
                 compiled.append((patterns, spec.handler, None))
         return compiled
 
-    def _bind_cached_routes(self, cached_specs):
+    def _bind_cached_routes(self, cached_specs: list[_CompiledRouteSpec]):
         no_arg_handlers = {
             "greet": lambda q: self.greet(),
             "respond_how_are_you": lambda q: self.respond_how_are_you(),
@@ -154,7 +175,9 @@ class Actions:
             if matcher_name:
                 matcher = getattr(self, matcher_name)
             else:
-                def matcher(query, _patterns=patterns):
+                active_patterns = patterns or ()
+
+                def matcher(query, _patterns=active_patterns):
                     return any(p.search(query) for p in _patterns)
 
             if handler_name in no_arg_handlers:
@@ -194,14 +217,20 @@ class Actions:
 
     @staticmethod
     def _match_schedule(q):
+        if _CONCEPT_EXCLUDE_RE.search(q):
+            return False
         return Actions._match_any_phrase(q, ("university time table", "schedule"))
 
     @staticmethod
     def _match_time(q):
+        if _CONCEPT_EXCLUDE_RE.search(q) or Actions._match_weather(q):
+            return False
         return Actions._match_any_phrase(q, ("time", "date", "month"))
 
     @staticmethod
     def _match_volume(q):
+        if _CONCEPT_EXCLUDE_RE.search(q):
+            return False
         return Actions._match_any_phrase(q, ("volume", "mute", "sound"))
 
     @staticmethod
@@ -416,8 +445,9 @@ class Actions:
         app_name = app_name.strip()
 
         if not app_name:
-            self.speak("What application should I open?")
-            return
+            message = "What application should I open?"
+            self.speak(message)
+            return ActionResult(ActionStatus.CLARIFY, message, detail="missing_app_name")
 
         hardcoded = {
             "calculator": config.CALCULATOR_PATH,
@@ -427,23 +457,44 @@ class Actions:
         for name, path in hardcoded.items():
             if name in app_name:
                 if not app_launcher.is_app_allowed(name):
-                    self.speak(f"Opening {name} is not allowed by APP_LAUNCH_ALLOWLIST.")
-                    return
-                self.speak(f"Opening {name}")
-                start_file(path)
-                return
+                    message = f"Opening {name} is not allowed by APP_LAUNCH_ALLOWLIST."
+                    self.speak(message)
+                    return ActionResult(ActionStatus.DENIED, message, detail="app_launch_not_allowed")
+                try:
+                    start_file(path)
+                except Exception:
+                    logger.exception("Failed to open an allowed application")
+                    message = f"I could not open {name}."
+                    self.speak(message)
+                    return ActionResult(ActionStatus.FAILED, message, detail="app_launch_failed")
+                message = f"Opening {name}."
+                self.speak(message)
+                return ActionResult(ActionStatus.SUCCEEDED, message, detail="app_launch_started")
 
         if "vscode" in app_name or "visual studio code" in app_name:
             if not app_launcher.is_app_allowed("vscode"):
-                self.speak("Opening vscode is not allowed by APP_LAUNCH_ALLOWLIST.")
-                return
-            self.speak("Opening Visual Studio Code")
-            subprocess.Popen([config.VSCODE_PATH], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return
+                message = "Opening vscode is not allowed by APP_LAUNCH_ALLOWLIST."
+                self.speak(message)
+                return ActionResult(ActionStatus.DENIED, message, detail="app_launch_not_allowed")
+            try:
+                subprocess.Popen([config.VSCODE_PATH], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                logger.exception("Failed to open allowed Visual Studio Code")
+                message = "I could not open Visual Studio Code."
+                self.speak(message)
+                return ActionResult(ActionStatus.FAILED, message, detail="app_launch_failed")
+            message = "Opening Visual Studio Code."
+            self.speak(message)
+            return ActionResult(ActionStatus.SUCCEEDED, message, detail="app_launch_started")
 
         self.speak(f"Looking for {app_name}...")
         success, message = app_launcher.find_and_open_app(app_name)
         self.speak(message)
+        if success:
+            return ActionResult(ActionStatus.SUCCEEDED, message, detail="app_launch_started")
+        if "not allowed" in message.lower():
+            return ActionResult(ActionStatus.DENIED, message, detail="app_launch_not_allowed")
+        return ActionResult(ActionStatus.FAILED, message, detail="app_launch_failed")
 
     def close_app(self, command):
         app_name = command
@@ -452,13 +503,19 @@ class Actions:
         app_name = app_name.strip()
 
         if not app_name:
-            self.speak("What application should I close?")
-            return
+            message = "What application should I close?"
+            self.speak(message)
+            return ActionResult(ActionStatus.CLARIFY, message, detail="missing_app_name")
 
         success, message = app_launcher.close_app_by_name(app_name)
         self.speak(message)
-        if not success and message == "Closing the application timed out.":
+        if success:
+            return ActionResult(ActionStatus.SUCCEEDED, message, detail="app_close_completed")
+        if message == "Closing the application timed out.":
             return ACTION_TIMEOUT_RESULT
+        if "not allowed" in message.lower() or "not in the known process list" in message.lower():
+            return ActionResult(ActionStatus.DENIED, message, detail="app_close_not_allowed")
+        return ActionResult(ActionStatus.FAILED, message, detail="app_close_failed")
 
     def browse(self, query, input_func):
         search_term = query.replace("open google", "").replace("google search", "").replace("google", "").replace("search for", "").replace("search", "").replace("browse", "").strip()
@@ -508,24 +565,37 @@ class Actions:
         try:
             results = wikipedia.summary(query, sentences=2)
             self.speak("According to Wikipedia")
-            logger.info("Wikipedia result: %s", results)
+            logger.info("Wikipedia search completed")
             self.speak(results)
         except Exception:
             self.speak("Found nothing on Wikipedia.")
 
     def take_screenshot(self):
-        self.speak("Taking screenshot")
-        img = pyautogui.screenshot()
-        os.makedirs("data/screenshots", exist_ok=True)
-        filename = f"screenshot-{datetime.datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.png"
-        filepath = os.path.join("data", "screenshots", filename)
-        img.save(filepath)
-        self.speak("Screenshot saved")
-        return {"metadata": {"screenshot_path": filepath}}
+        try:
+            self.speak("Taking screenshot")
+            img = pyautogui.screenshot()
+            screenshot_dir = os.path.join(config.DATA_DIR, "screenshots")
+            os.makedirs(screenshot_dir, exist_ok=True)
+            filename = f"screenshot-{datetime.datetime.now().strftime('%Y-%m-%d-%H-%M-%S')}.png"
+            filepath = os.path.join(screenshot_dir, filename)
+            img.save(filepath)
+            message = "Screenshot saved."
+            self.speak(message)
+            return ActionResult(
+                ActionStatus.SUCCEEDED,
+                message,
+                detail="screenshot_saved",
+                metadata={"screenshot_path": filepath},
+            )
+        except Exception:
+            logger.exception("Failed to take screenshot")
+            message = "I could not take a screenshot."
+            self.speak(message)
+            return ActionResult(ActionStatus.FAILED, message, detail="screenshot_failed")
 
     def tell_joke(self):
         joke = pyjokes.get_joke()
-        logger.info("Joke: %s", joke)
+        logger.info("Joke selected")
         self.speak(joke)
 
     def greet(self):
@@ -713,7 +783,7 @@ class Actions:
         )
         is_destructive = any(k in q for k in destructive_keywords)
         is_settings_change = "settings" in q
-        is_app_termination = self._match_close_app(q) and "notepad" not in q
+        is_app_termination = self._match_close_app(q)
         return is_destructive or is_settings_change or is_app_termination
 
     def _confirm_sensitive_action(self, input_func):
@@ -729,19 +799,40 @@ class Actions:
         self.speak("Action cancelled.")
         return False
 
-    def process_command(self, query, input_func=None, exit_func=None):
+    def process_command(
+        self,
+        query,
+        input_func=None,
+        exit_func=None,
+        *,
+        confirmation_prechecked: bool = False,
+        cancellation_token: CancellationToken | None = None,
+    ):
         if not query or query == "None":
-            return
+            return ActionResult(ActionStatus.UNSUPPORTED, "", detail="empty_command")
 
-        if self._requires_confirmation(query):
-            if not self._confirm_sensitive_action(input_func):
-                return "action_cancelled"
+        self._cancellation_token = cancellation_token
+        try:
+            if cancellation_token:
+                cancellation_token.check()
+            if not confirmation_prechecked and self._requires_confirmation(query):
+                if not self._confirm_sensitive_action(input_func):
+                    return ACTION_CANCELLED_RESULT
 
-        for matcher, handler in self._command_routes:
-            if matcher(query):
-                return self._invoke_route(handler, query, input_func=input_func, exit_func=exit_func)
+            for matcher, handler in self._command_routes:
+                if matcher(query):
+                    result = self._invoke_route(handler, query, input_func=input_func, exit_func=exit_func)
+                    if cancellation_token:
+                        cancellation_token.check()
+                    if isinstance(result, ActionResult):
+                        return result
+                    return ActionResult(ActionStatus.SUCCEEDED, "", detail="deterministic_action_completed")
 
-        return "neural_net_fallback"
+            return FALLBACK_RESULT
+        except ActionCancelled:
+            return ACTION_CANCELLED_RESULT
+        finally:
+            self._cancellation_token = None
 
     @staticmethod
     def _invoke_route(handler, query, input_func=None, exit_func=None):

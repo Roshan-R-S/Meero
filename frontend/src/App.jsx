@@ -1,6 +1,6 @@
 import { AnimatePresence } from "framer-motion";
 import { MessagesSquare, Settings } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getModelStatus, sendCommand } from "./api";
 import AssistantOrb from "./components/AssistantOrb";
 import Background from "./components/Background";
@@ -12,11 +12,13 @@ import SettingsPanel from "./components/SettingsPanel";
 import StatusBanner from "./components/StatusBanner";
 import VoiceControls from "./components/VoiceControls";
 import useHealthSettings from "./hooks/useHealthSettings";
+import useLocalWakeWord from "./hooks/useLocalWakeWord";
 import useMessages from "./hooks/useMessages";
 import useSpeechRecognition from "./hooks/useSpeechRecognition";
 import useSpeechSynthesis from "./hooks/useSpeechSynthesis";
 import { useTheme } from "./hooks/useTheme";
 import useVoicePipeline from "./hooks/useVoicePipeline";
+import useVoiceTurnMachine from "./hooks/useVoiceTurnMachine";
 import "./index.css";
 import {
   playConfirmationRequired,
@@ -29,13 +31,15 @@ import { browserSpeechRecognitionSupported } from "./utils/speechSupport";
 
 function App() {
   const { theme } = useTheme();
-  const [state, setState] = useState("idle"); // idle, listening, processing, speaking
+  const { state, setState, interrupt: interruptVoiceState } = useVoiceTurnMachine();
   const [sentiment, setSentiment] = useState("neutral"); // neutral, positive, negative
   const [pendingConfirmationCommand, setPendingConfirmationCommand] = useState(null);
+  const [pendingApprovalToken, setPendingApprovalToken] = useState(null);
   const [confirmationSubmitting, setConfirmationSubmitting] = useState(false);
   const [typedCommand, setTypedCommand] = useState("");
   const [statusNotice, setStatusNotice] = useState("");
   const [lastMetadata, setLastMetadata] = useState(null);
+  const browserWakeSourceRef = useRef(false);
   const statusNoticeTimerRef = useRef(null);
   const { messages, addMessages, clearMessages } = useMessages();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -139,6 +143,7 @@ function App() {
   const speakRef = useRef(null);
   const cancelSpeechRef = useRef(null);
   const handleCommandRef = useRef(null);
+  const interruptTurnRef = useRef(() => {});
 
   const {
     isConversing,
@@ -153,7 +158,11 @@ function App() {
     (text) => handleCommandRef.current(text),
     state,
     setState,
-    () => cancelSpeechRef.current && cancelSpeechRef.current()
+    () => {
+      cancelSpeechRef.current?.();
+      interruptTurnRef.current?.();
+    },
+    { wakeSourceRef: browserWakeSourceRef },
   );
 
   // Feature-detect Web Speech API availability so we can give feedback
@@ -229,8 +238,8 @@ function App() {
             /* */
           }
         }, 150);
-      } else if (wakeWordEnabled) {
-        // Wake word mode: Continued Conversation (active listening)
+      } else if (wakeWordEnabled && browserWakeSourceRef.current) {
+        // Browser fallback only; local wake detection owns the native loop.
         startActiveListening();
       }
     }, [
@@ -252,22 +261,20 @@ function App() {
     const yesWords = new Set(["yes", "y", "yeah", "yep", "ok", "okay", "confirm", "proceed", "do it"]);
     const noWords = new Set(["no", "n", "nope", "cancel", "stop", "don't", "do not"]);
 
-    if (pendingConfirmationCommand) {
+    if (pendingApprovalToken) {
       if (yesWords.has(normalized)) {
         if (confirmationSubmitting) return;
         setConfirmationSubmitting(true);
         setState("processing");
         playProcessing();
-        const confirmPayload = {
-          confirm: true,
-          pendingCommand: pendingConfirmationCommand,
-        };
+        const confirmPayload = { approvalToken: pendingApprovalToken };
         if (options && options.mode) confirmPayload.mode = options.mode;
-        const confirmData = await sendCommand(pendingConfirmationCommand, confirmPayload);
+        const confirmData = await sendCommand("yes", confirmPayload);
         setConfirmationSubmitting(false);
+        setPendingApprovalToken(null);
         setPendingConfirmationCommand(null);
         if (confirmData.sentiment) setSentiment(confirmData.sentiment);
-        if (["blocked", "error", "rate_limited"].includes(confirmData.action_status)) {
+        if (["denied", "failed", "timed_out", "rate_limited"].includes(confirmData.action_status)) {
           setStatusNotice(confirmData.response);
         } else {
           showTransientStatusNotice("Action confirmed.");
@@ -281,6 +288,7 @@ function App() {
       }
 
       if (noWords.has(normalized)) {
+        setPendingApprovalToken(null);
         setPendingConfirmationCommand(null);
         setStatusNotice("Action cancelled.");
         speakRef.current("Action cancelled.");
@@ -297,10 +305,11 @@ function App() {
 
     const data = options ? await sendCommand(userText, options) : await sendCommand(userText);
     if (data.metadata) setLastMetadata(data.metadata);
-    if (data.action_status === "confirmation_required" && data.pending_command) {
-      setPendingConfirmationCommand(data.pending_command);
+    if (data.action_status === "confirmation_required" && data.approval_token) {
+      setPendingApprovalToken(data.approval_token);
+      setPendingConfirmationCommand(userText);
       playConfirmationRequired();
-    } else if (["blocked", "error", "rate_limited"].includes(data.action_status)) {
+    } else if (["denied", "failed", "timed_out", "rate_limited"].includes(data.action_status)) {
       playError();
       setStatusNotice(data.response);
     } else {
@@ -312,18 +321,20 @@ function App() {
       { role: "assistant", text: data.response },
     ]);
     speakRef.current(data.response);
-  }, [addMessages, confirmationSubmitting, pendingConfirmationCommand, showTransientStatusNotice]);
+  }, [addMessages, confirmationSubmitting, pendingApprovalToken, setState, showTransientStatusNotice]);
 
   const handleLocalVoiceResult = useCallback(async (data) => {
     if (data.metadata) setLastMetadata(data.metadata);
-    if (data.action_status === "confirmation_required" && data.pending_command) {
-      setPendingConfirmationCommand(data.pending_command);
+    if (data.action_status === "confirmation_required" && data.approval_token) {
+      setPendingApprovalToken(data.approval_token);
+      setPendingConfirmationCommand(data.transcript || "this action");
       playConfirmationRequired();
     } else if (data.action_status !== "confirmation_required") {
+      setPendingApprovalToken(null);
       setPendingConfirmationCommand(null);
     }
     if (data.sentiment) setSentiment(data.sentiment);
-    if (["blocked", "error", "rate_limited", "cancelled"].includes(data.action_status)) {
+    if (["denied", "failed", "timed_out", "rate_limited", "cancelled"].includes(data.action_status)) {
       playError();
       setStatusNotice(data.response);
     } else if (data.response) {
@@ -338,7 +349,7 @@ function App() {
     if (!data.streaming) {
       setState(data.audio_base64 ? "speaking" : "idle");
     }
-  }, [addMessages, showTransientStatusNotice]);
+  }, [addMessages, setState, showTransientStatusNotice]);
 
   const {
     recording: localRecording,
@@ -346,21 +357,44 @@ function App() {
     error: localVoiceError,
     supported: localCaptureSupported,
     toggleRecording: toggleLocalRecording,
+    startListening: startLocalVoiceListening,
+    cancelTurn: cancelLocalVoiceTurn,
     micEnergyLevel,
     vadReady,
   } = useVoicePipeline({
     onResult: handleLocalVoiceResult,
-    pendingCommand: pendingConfirmationCommand,
+    approvalToken: pendingApprovalToken,
     setState,
   });
   const localVoiceAvailable = Boolean(
     localVoiceEnabled && modelStatus?.voice?.stt?.available && localCaptureSupported,
   );
+  const localWakeAvailable = Boolean(localVoiceAvailable && modelStatus?.voice?.wake_word?.available);
+
+  const handleLocalWake = useCallback(() => {
+    cancelSpeechRef.current?.();
+    void (async () => {
+      await cancelLocalVoiceTurn({ cancelRecording: false });
+      await startLocalVoiceListening();
+    })();
+  }, [cancelLocalVoiceTurn, startLocalVoiceListening]);
+
+  useLocalWakeWord({
+    enabled: wakeWordEnabled && localWakeAvailable && !localRecording && state !== "listening",
+    onWake: handleLocalWake,
+  });
 
   useEffect(() => {
-    const browserVoiceActive = !localVoiceAvailable && browserSpeechFallbackEnabled;
-    if (!browserVoiceActive && wakeWordEnabled) setWakeWordEnabled(false);
-  }, [browserSpeechFallbackEnabled, localVoiceAvailable, setWakeWordEnabled, wakeWordEnabled]);
+    interruptTurnRef.current = () => {
+      void cancelLocalVoiceTurn();
+      interruptVoiceState();
+    };
+    return () => { interruptTurnRef.current = () => {}; };
+  }, [cancelLocalVoiceTurn, interruptVoiceState]);
+
+  useLayoutEffect(() => {
+    browserWakeSourceRef.current = Boolean(browserSpeechFallbackEnabled && !localWakeAvailable);
+  }, [browserSpeechFallbackEnabled, localWakeAvailable]);
 
   const handleTypedSubmit = useCallback((event) => {
     event.preventDefault();
@@ -592,7 +626,7 @@ function App() {
 
 
       <ConfirmationCard
-        key={pendingConfirmationCommand || "confirmation"}
+        key={pendingApprovalToken || "confirmation"}
         command={pendingConfirmationCommand}
         disabled={confirmationSubmitting}
         onCancel={() => handleConfirmation(false)}

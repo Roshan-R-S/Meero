@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import useVoicePipeline from "./useVoicePipeline";
 
 const mocks = vi.hoisted(() => ({
+  cancelVoiceTurn: vi.fn(),
+  createCommandId: vi.fn(),
   sendVoiceCommand: vi.fn(),
   streamVoiceCommand: vi.fn(),
   recorder: {
@@ -22,6 +24,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../api", () => ({
+  cancelVoiceTurn: mocks.cancelVoiceTurn,
+  createCommandId: mocks.createCommandId,
   sendVoiceCommand: mocks.sendVoiceCommand,
   streamVoiceCommand: mocks.streamVoiceCommand,
 }));
@@ -41,6 +45,7 @@ class MockAudio {
   constructor(source) {
     this.source = source;
     this.play = vi.fn().mockResolvedValue(undefined);
+    this.pause = vi.fn();
     audioInstances.push(this);
   }
 }
@@ -59,6 +64,8 @@ describe("useVoicePipeline", () => {
     mocks.vad.startVAD.mockReset().mockResolvedValue(undefined);
     mocks.vad.stopVAD.mockReset();
     mocks.vad.processAudioChunk.mockReset().mockResolvedValue(0.8);
+    mocks.createCommandId.mockReset().mockReturnValue("voice-command-id");
+    mocks.cancelVoiceTurn.mockReset().mockResolvedValue(true);
     mocks.sendVoiceCommand.mockReset();
     mocks.streamVoiceCommand.mockReset().mockRejectedValue(new Error("fallback to sendVoiceCommand"));
   });
@@ -84,7 +91,7 @@ describe("useVoicePipeline", () => {
     const { result } = renderHook(() =>
       useVoicePipeline({
         onResult,
-        pendingCommand: "close calculator",
+        approvalToken: "opaque-token",
         setState,
       }),
     );
@@ -93,9 +100,15 @@ describe("useVoicePipeline", () => {
       await result.current.toggleRecording();
     });
 
-    expect(mocks.sendVoiceCommand).toHaveBeenCalledWith(audio, {
-      pendingCommand: "close calculator",
-    });
+    const streamOptions = mocks.streamVoiceCommand.mock.calls[0][1];
+    expect(streamOptions.commandId).toEqual(expect.any(String));
+    expect(mocks.sendVoiceCommand).toHaveBeenCalledWith(
+      audio,
+      expect.objectContaining({
+        approvalToken: "opaque-token",
+        commandId: streamOptions.commandId,
+      }),
+    );
     expect(onResult).toHaveBeenCalledWith(response);
     expect(setState).toHaveBeenCalledWith("speaking");
     expect(audioInstances[0].source).toBe("data:audio/wav;base64,UklGRg==");
@@ -164,10 +177,12 @@ describe("useVoicePipeline", () => {
     });
 
     expect(mocks.recorder.stopRecording).toHaveBeenCalledOnce();
-    expect(mocks.sendVoiceCommand).toHaveBeenCalledWith(audio, {
-      pendingCommand: undefined,
-    });
-    expect(setState).not.toHaveBeenCalled();
+    expect(mocks.sendVoiceCommand).toHaveBeenCalledWith(
+      audio,
+      expect.objectContaining({ approvalToken: undefined, commandId: expect.any(String) }),
+    );
+    expect(setState).toHaveBeenNthCalledWith(1, "processing");
+    expect(setState).toHaveBeenLastCalledWith("idle");
     expect(result.current.processing).toBe(false);
   });
 
@@ -234,6 +249,22 @@ describe("useVoicePipeline", () => {
       expect.objectContaining({ response: "The time is 11:30 AM." }),
     );
     expect(setState).toHaveBeenCalledWith("speaking");
+  });
+  test("interrupts active local playback and cancels the matching server turn", async () => {
+    const audio = new Blob(["wav"], { type: "audio/wav" });
+    mocks.streamVoiceCommand.mockImplementation(async (_audio, _opts, onEvent) => {
+      await onEvent({ type: "text_final", transcript: "hello", response: "Hello.", action_status: "succeeded" });
+      await onEvent({ type: "audio_chunk", audio_base64: "UklGRg==", mime_type: "audio/wav" });
+      await onEvent({ type: "done" });
+    });
+    mocks.recorder.startRecording.mockImplementation(async ({ onStop }) => onStop(audio));
+    const { result } = renderHook(() => useVoicePipeline({ onResult: vi.fn(), setState: vi.fn() }));
+
+    await act(async () => { await result.current.toggleRecording(); });
+    await act(async () => { await result.current.cancelTurn(); });
+
+    expect(audioInstances[0].pause).toHaveBeenCalledOnce();
+    expect(mocks.cancelVoiceTurn).toHaveBeenCalledWith("voice-command-id");
   });
 });
 

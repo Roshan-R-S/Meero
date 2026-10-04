@@ -153,7 +153,7 @@ class LocalVoicePipeline:
         try:
             transcript = self.transcribe(audio)
         except Exception as exc:
-            logger.error("[Voice Stream] Transcription error: %s", exc)
+            logger.error("[Voice Stream] Transcription failed")
             yield {"type": "error", "message": f"Transcription error: {exc}"}
             return
 
@@ -171,7 +171,7 @@ class LocalVoicePipeline:
             yield {"type": "error", "message": "No speech was recognized"}
             return
 
-        logger.info("[Voice Stream] Transcribed: '%s' in %.1fms", transcript, stt_latency)
+        logger.info("[Voice Stream] Transcription completed in %.1fms", stt_latency)
         yield {"type": "transcript", "text": transcript}
 
         pending_command = command_kwargs.get("pending_command")
@@ -217,13 +217,12 @@ class LocalVoicePipeline:
             try:
                 outcome = command_fn(transcript, mode="local_voice", **command_kwargs)
             except Exception as exc:
-                logger.error("[Voice Stream] Command error: %s", exc)
+                logger.error("[Voice Stream] Command execution failed")
                 yield {"type": "error", "message": f"Command error: {exc}"}
                 return
 
         logger.info(
-            "[Voice Stream] Command response: '%s' (engine=%s, status=%s)",
-            outcome.response,
+            "[Voice Stream] Command completed (engine=%s, status=%s)",
             outcome.metadata.get("engine", "unknown"),
             outcome.action_status,
         )
@@ -281,7 +280,7 @@ class LocalVoicePipeline:
                     "latency_ms": tts_lat,
                 }
             except Exception as exc:
-                logger.error("[Voice Stream] TTS synthesis failed: %s", exc)
+                logger.error("[Voice Stream] TTS synthesis failed")
                 reason = "timeout" if "timed out" in str(exc).lower() else "provider_unavailable"
                 yield {
                     "type": "trace",

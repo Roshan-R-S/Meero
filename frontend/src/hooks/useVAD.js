@@ -69,8 +69,8 @@ export default function useVAD() {
       sessionRef.current = session;
       setVadReady(true);
       logger.log("[VAD] Silero VAD model loaded successfully");
-    } catch (err) {
-      logger.log("[VAD] Failed to load ONNX model, falling back to RMS:", err?.message);
+    } catch {
+      logger.log("vad_model_fallback");
       // vadReady stays false — recorder falls back to RMS threshold
     } finally {
       loadingRef.current = false;
@@ -115,8 +115,8 @@ export default function useVAD() {
 
       // Output probability
       return results.output.data[0];
-    } catch (err) {
-      logger.log("[VAD] Inference error:", err?.message);
+    } catch {
+      logger.log("vad_inference_failed");
       return null;
     }
   }, []);

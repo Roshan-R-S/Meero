@@ -45,7 +45,7 @@ def test_orchestrator_applies_asr_corrections_before_desktop_safety(monkeypatch)
 
     outcome = execute_command("hey miro launch cal cue later")
 
-    assert outcome.action_status == "blocked"
+    assert outcome.action_status == "denied"
     assert outcome.metadata["fallback_reason"] == "desktop_mode_disabled"
 
 
@@ -71,8 +71,8 @@ def test_orchestrator_factories_create_fresh_command_dependencies():
     first = orchestrator.execute("what time is it")
     second = orchestrator.execute("what time is it")
 
-    assert first.action_status == "success"
-    assert second.action_status == "success"
+    assert first.action_status == "succeeded"
+    assert second.action_status == "succeeded"
     assert len(collectors) == 2
     assert len(actions_instances) == 2
     assert collectors[0] is not collectors[1]
@@ -132,7 +132,7 @@ def test_orchestrator_factory_failure_returns_safe_error():
 
     outcome = AIOrchestrator(actions_factory=broken_factory).execute("hello")
 
-    assert outcome.action_status == "error"
+    assert outcome.action_status == "failed"
     assert outcome.response == "I encountered an internal error processing that command."
     assert "private factory failure" not in json.dumps(outcome.metadata)
 
@@ -148,13 +148,13 @@ def test_desktop_subprocess_timeout_returns_safe_error_trace(monkeypatch):
 
     outcome = AIOrchestrator().execute("close private-app", confirm=True)
 
-    assert outcome.action_status == "error"
+    assert outcome.action_status == "timed_out"
     assert outcome.response.endswith("Closing the application timed out.")
     assert "private-app" not in outcome.response
     assert outcome.metadata["fallback_reason"] == "desktop_subprocess_timeout"
     action_step = outcome.metadata["decision_trace"][-1]
     assert action_step["stage"] == "actions"
-    assert action_step["status"] == "failed"
+    assert action_step["status"] == "timed_out"
     assert action_step["reason"] == "desktop_subprocess_timeout"
     assert action_step["latency_ms"] >= 0
     assert "private-app" not in json.dumps(outcome.metadata)
@@ -175,7 +175,7 @@ def test_orchestrator_executes_llm_tool_calls(monkeypatch):
     llm = ToolCallingLLM('{"tool_calls": [{"tool": "tell_joke", "args": {}}]}')
     outcome = execute_command("unhandled query requiring tool execution", llm=llm)
 
-    assert outcome.action_status == "success"
+    assert outcome.action_status == "succeeded"
     assert outcome.metadata["engine"] == "local_llm_tool_call"
     assert "tell_joke" in outcome.metadata["tool_calls"]
     stages = [step["stage"] for step in outcome.metadata["decision_trace"]]

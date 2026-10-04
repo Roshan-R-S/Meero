@@ -10,8 +10,8 @@ export default class ErrorBoundary extends Component {
     return { hasError: true };
   }
 
-  componentDidCatch(error, info) {
-    console.error("Three.js/Canvas render error:", error, info);
+  componentDidCatch() {
+    console.error("canvas_render_failed");
   }
 
   render() {

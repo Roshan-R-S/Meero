@@ -8,7 +8,7 @@ from backend.orchestrator.ai_orchestrator import AIOrchestrator
 
 def _make_mock_brain(label, confidence):
     brain = MagicMock()
-    brain.predict.return_value = (label, confidence)
+    brain.predict_with_confidence.return_value = (label, confidence, label)
     return brain
 
 
@@ -31,7 +31,7 @@ class TestThreeTierPipeline:
             conversation_history=[],
             client_is_local=True,
         )
-        assert outcome.action_status == "success"
+        assert outcome.action_status == "succeeded"
         assert "time is" in outcome.response.lower() or ":" in outcome.response
 
     def test_tier1_deterministic_greeting(self):
@@ -44,7 +44,7 @@ class TestThreeTierPipeline:
             conversation_history=[],
             client_is_local=True,
         )
-        assert outcome.action_status == "success"
+        assert outcome.action_status == "succeeded"
         assert outcome.response  # Should have a greeting response
 
     def test_tier2_neural_net_high_confidence(self):
@@ -58,7 +58,7 @@ class TestThreeTierPipeline:
             conversation_history=[],
             client_is_local=True,
         )
-        assert outcome.action_status == "success"
+        assert outcome.action_status == "succeeded"
         # Brain was consulted because the actions layer returned neural_net_fallback
         assert outcome.response
 
@@ -73,7 +73,7 @@ class TestThreeTierPipeline:
             conversation_history=[],
             client_is_local=True,
         )
-        assert outcome.action_status == "success"
+        assert outcome.action_status == "succeeded"
         assert "quantum" in outcome.response.lower() or outcome.metadata.get("engine") == "llm"
 
     def test_all_tiers_fail_gracefully(self):
@@ -86,7 +86,7 @@ class TestThreeTierPipeline:
             conversation_history=[],
             client_is_local=True,
         )
-        assert outcome.action_status in ("success", "error")
+        assert outcome.action_status in ("succeeded", "failed", "unsupported")
         assert outcome.response  # Should never be empty
 
     @pytest.mark.parametrize(

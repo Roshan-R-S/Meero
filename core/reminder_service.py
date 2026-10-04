@@ -18,9 +18,11 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
+import config
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_DB_PATH = Path("data/reminders.db")
+DEFAULT_DB_PATH = Path(os.environ.get("REMINDERS_DB_PATH", os.path.join(config.DATA_DIR, "reminders.db")))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -85,7 +87,7 @@ class ReminderService:
             created_at=now,
             status="pending",
         )
-        logger.info("Scheduled reminder #%d: '%s' in %.1fs", reminder_id, clean_message, delay_seconds)
+        logger.info("Scheduled reminder #%d in %.1fs", reminder_id, delay_seconds)
         return reminder
 
     def list_pending(self) -> list[Reminder]:
@@ -170,7 +172,7 @@ class ReminderService:
             self._trigger_notification(reminder)
 
     def _trigger_notification(self, reminder: Reminder) -> None:
-        logger.info("Reminder triggered: %s", reminder.message)
+        logger.info("Reminder triggered: id=%d", reminder.id)
         # 1. Fire OS Toast on Windows
         if os.name == "nt":
             self._show_windows_notification(reminder.message)
@@ -224,7 +226,7 @@ class ReminderService:
             try:
                 self._check_and_trigger()
             except Exception as exc:
-                logger.error("Error during reminder check: %s", exc)
+                logger.error("Reminder check failed")
             self._stop_event.wait(1.0)
 
 

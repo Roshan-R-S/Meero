@@ -13,6 +13,10 @@ from fastapi.testclient import TestClient
 import backend.app as app_module
 from backend.schemas import CommandOutcome
 from backend.voice.audio_utils import AudioValidationError, validate_wav_bytes
+from backend.voice.conversational_stream import execute_conversational_stream
+from backend.voice.turn_state import VoiceTurnRegistry
+from backend.voice.wake_word import LocalWakeWordDetector
+from core.action_result import CancellationToken
 from backend.voice.stt_service import STTService, STTUnavailableError
 from backend.voice.tts_service import TTSService, TTSUnavailableError
 from backend.voice.voice_pipeline import LocalVoicePipeline
@@ -474,6 +478,8 @@ def test_voice_command_preserves_schema_and_returns_text_when_tts_is_unavailable
         "action_status",
         "sentiment",
         "pending_command",
+        "command_id",
+        "approval_token",
         "metadata",
         "audio_base64",
         "audio_mime_type",
@@ -588,3 +594,68 @@ def test_voice_synthesize_stream_ndjson_events(monkeypatch):
     assert "audio_chunk" in types
     assert "done" in types
 
+
+class KeywordSTT(FakeSTT):
+    def __init__(self, transcript="hey meero"):
+        super().__init__(transcript)
+        self.phrases = None
+
+    def transcribe_keywords(self, _audio, phrases):
+        self.phrases = phrases
+        return self.transcript
+
+
+def test_local_wake_detector_uses_local_keyword_grammar_without_recording_text():
+    stt = KeywordSTT("background noise hey meero")
+    detection = LocalWakeWordDetector(stt, phrases=("hey meero",)).detect(wav_bytes())
+
+    assert detection.detected is True
+    assert stt.phrases == ("hey meero",)
+    assert detection.provider == "fake"
+
+
+def test_conversational_stream_overlaps_text_and_sentence_audio():
+    pipeline = LocalVoicePipeline(FakeSTT("tell me something"), FakeTTS())
+
+    def command(_transcript, **kwargs):
+        kwargs["on_text_delta"]("First sentence. ")
+        kwargs["on_text_delta"]("Second sentence.")
+        return CommandOutcome("First sentence. Second sentence.", "succeeded")
+
+    events = list(execute_conversational_stream(pipeline, wav_bytes(), command))
+    event_types = [event["type"] for event in events]
+
+    assert event_types.count("text_delta") == 2
+    assert "audio_chunk" in event_types
+    assert event_types.index("audio_chunk") < event_types.index("text_final")
+    assert event_types[-1] == "done"
+
+
+def test_conversational_stream_honours_turn_cancellation_before_inference():
+    token = CancellationToken()
+    token.cancel()
+    events = list(
+        execute_conversational_stream(
+            LocalVoicePipeline(FakeSTT(), FakeTTS()),
+            wav_bytes(),
+            lambda *_args, **_kwargs: pytest.fail("command must not execute"),
+            cancellation_token=token,
+        )
+    )
+
+    assert events[0]["action_status"] == "cancelled"
+    assert events[-1] == {"type": "done"}
+
+
+def test_voice_turn_cancel_endpoint_targets_the_matching_session(monkeypatch):
+    registry = VoiceTurnRegistry()
+    turn = registry.start(command_id="voice-turn-123", session_id="voice-session", client_identity="testclient")
+    monkeypatch.setattr(app_module, "_voice_turns", registry)
+    monkeypatch.setattr(app_module.config, "MEERO_API_KEY", "")
+    client = TestClient(app_module.app)
+
+    response = client.post("/voice-turns/voice-turn-123/cancel", json={"session_id": "voice-session"})
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+    assert turn.cancellation.is_cancelled()

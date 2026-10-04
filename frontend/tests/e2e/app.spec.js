@@ -16,11 +16,11 @@ test.beforeEach(async ({ page }) => {
       body = { show_history: true };
     } else if (path === '/command') {
       const command = route.request().postDataJSON();
-      body = command.command === 'open settings' && !command.confirm
+      body = command.command === 'open settings' && !command.approval_token
         ? {
             response: 'Please confirm.',
             action_status: 'confirmation_required',
-            pending_command: 'open settings',
+            approval_token: 'opaque-approval-token',
             sentiment: 'neutral',
           }
         : {

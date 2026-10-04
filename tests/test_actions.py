@@ -2,6 +2,7 @@
 
 import pytest
 from unittest.mock import patch, MagicMock
+from core.action_result import ActionResult, ActionStatus, FALLBACK_RESULT
 from core.actions import Actions
 from core.response_collector import ResponseCollector
 
@@ -51,17 +52,33 @@ class TestProcessCommand:
     def test_empty_query_returns_none(self, actions):
         act, _ = actions
         result = act.process_command("")
-        assert result is None
+        assert result.status == ActionStatus.UNSUPPORTED
 
     def test_none_query_returns_none(self, actions):
         act, _ = actions
         result = act.process_command("None")
-        assert result is None
+        assert result.status == ActionStatus.UNSUPPORTED
 
     def test_unknown_command_returns_fallback(self, actions):
         act, _ = actions
         result = act.process_command("what is quantum physics")
-        assert result == "neural_net_fallback"
+        assert result == FALLBACK_RESULT
+
+    def test_conceptual_time_question_falls_back(self, actions):
+        act, _ = actions
+        assert act.process_command("explain time complexity") == FALLBACK_RESULT
+
+    def test_weather_with_month_is_not_captured_by_time(self, actions, monkeypatch):
+        act, _ = actions
+        weather_result = ActionResult(ActionStatus.SUCCEEDED, "Weather result")
+        tell_time = MagicMock()
+        get_weather = MagicMock(return_value=weather_result)
+        monkeypatch.setattr(act, "tell_time", tell_time)
+        monkeypatch.setattr(act, "get_weather", get_weather)
+
+        assert act.process_command("what is the weather forecast for next month") == weather_result
+        tell_time.assert_not_called()
+        get_weather.assert_called_once()
 
     @patch("core.actions.webbrowser")
     def test_open_youtube(self, mock_browser, actions):
@@ -114,10 +131,11 @@ class TestProcessCommand:
         monkeypatch.setattr("config.APP_CLOSE_ALLOWLIST", ("notepad",))
         mock_run.return_value.returncode = 0
         act, engine = actions
-        act.process_command("close notepad")
+        result = act.process_command("close notepad", input_func=lambda: "yes")
         response = engine.get_response()
+        assert result.status == ActionStatus.SUCCEEDED
         assert "notepad" in response.lower()
-        assert "should i continue" not in response.lower()
+        assert "should i continue" in response.lower()
         mock_run.assert_called_once()
 
     @patch("core.actions.subprocess.run")
@@ -196,7 +214,7 @@ class TestSensitiveCommandConfirmation:
         result = act.process_command("delete all files", input_func=lambda: "no")
         response = engine.get_response().lower()
 
-        assert result == "action_cancelled"
+        assert result.status == ActionStatus.CANCELLED
         assert "delete data or change system settings" in response
 
     @patch("core.actions.app_launcher.find_and_open_app", return_value=(True, "Opening settings."))
@@ -205,7 +223,7 @@ class TestSensitiveCommandConfirmation:
         result = act.process_command("open settings", input_func=lambda: "no")
         response = engine.get_response().lower()
 
-        assert result == "action_cancelled"
+        assert result.status == ActionStatus.CANCELLED
         assert "action cancelled" in response
 
     @patch("core.actions.app_launcher.find_and_open_app", return_value=(True, "Opening settings."))
@@ -214,7 +232,7 @@ class TestSensitiveCommandConfirmation:
         result = act.process_command("open settings", input_func=lambda: "yes")
         response = engine.get_response().lower()
 
-        assert result is None
+        assert result.status == ActionStatus.SUCCEEDED
         assert "opening settings" in response
         mock_open.assert_called_once()
 
@@ -312,7 +330,7 @@ class TestQuickSystem:
         act, engine = actions
         result = act.process_command("empty recycle bin", input_func=lambda: "yes")
         response = engine.get_response().lower()
-        assert result is None
+        assert result.status == ActionStatus.SUCCEEDED
         assert "recycle bin emptied" in response
         mock_empty.assert_called_once()
 

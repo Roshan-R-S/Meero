@@ -11,7 +11,10 @@ class CommandRouteSpec:
 
 
 def match_any_phrase(query: str, phrases: tuple[str, ...]) -> bool:
-    return any(phrase in query for phrase in phrases)
+    return any(
+        re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", query, re.IGNORECASE)
+        for phrase in phrases
+    )
 
 
 def match_regex(query: str, pattern: str) -> bool:
@@ -32,9 +35,9 @@ COMMAND_ROUTE_SPECS = (
     CommandRouteSpec(name="quick_system", handler="handle_quick_system", matcher="_match_quick_system"),
     CommandRouteSpec(name="play_youtube", handler="play_youtube", matcher="_match_play_youtube"),
     CommandRouteSpec(name="social_media", handler="open_social_media", matcher="_match_social_media"),
-    CommandRouteSpec(name="schedule", handler="schedule", patterns=(r"\b(university time table|schedule)\b",)),
-    CommandRouteSpec(name="time", handler="tell_time", patterns=(r"\b(time|date|month)\b",)),
-    CommandRouteSpec(name="volume", handler="volume_control", patterns=(r"\b(volume|mute|sound)\b",)),
+    CommandRouteSpec(name="schedule", handler="schedule", matcher="_match_schedule"),
+    CommandRouteSpec(name="time", handler="tell_time", matcher="_match_time"),
+    CommandRouteSpec(name="volume", handler="volume_control", matcher="_match_volume"),
     CommandRouteSpec(name="scroll", handler="scroll_navigate", patterns=(r"scroll up", r"scroll down", r"page up", r"page down", r"go back", r"go forward", r"go to top", r"go to bottom", r"scroll to top", r"scroll to bottom")),
     CommandRouteSpec(name="tab", handler="tab_management", matcher="_match_tab"),
     CommandRouteSpec(name="open_website", handler="open_website", matcher="_match_open_website"),

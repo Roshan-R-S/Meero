@@ -1,6 +1,7 @@
 """Unit tests for tool registry, tool specs, and JSON extraction."""
 
 from unittest.mock import MagicMock
+from core.action_result import ActionStatus
 from core.prompt_templates import extract_tool_calls
 from core.tool_registry import TOOL_SPECS, execute_tool, format_tools_for_prompt
 
@@ -61,7 +62,7 @@ def test_execute_tool_open_app(monkeypatch):
     monkeypatch.setattr("config.WEB_SAFE_MODE", False)
     actions = MagicMock()
     result = execute_tool("open_app", {"name": "calculator"}, actions)
-    assert "open_app" in result or "calculator" in result or result != ""
+    assert result.status == ActionStatus.SUCCEEDED
     actions.open_app.assert_called_once_with("open calculator")
 
 
@@ -76,7 +77,8 @@ def test_execute_tool_set_volume(monkeypatch):
 def test_execute_tool_blocks_remote_client():
     actions = MagicMock()
     result = execute_tool("open_app", {"name": "calculator"}, actions, client_is_local=False)
-    assert "Desktop control is available only from the local machine" in result
+    assert result.status == ActionStatus.DENIED
+    assert "Desktop control is available only from the local machine" in result.spoken
     actions.open_app.assert_not_called()
 
 
@@ -84,5 +86,29 @@ def test_execute_tool_blocks_when_desktop_mode_disabled(monkeypatch):
     monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", False)
     actions = MagicMock()
     result = execute_tool("open_app", {"name": "calculator"}, actions)
-    assert "Desktop control is disabled" in result
+    assert result.status == ActionStatus.DENIED
+    assert "Desktop control is disabled" in result.spoken
     actions.open_app.assert_not_called()
+
+
+def test_execute_tool_rejects_unknown_arguments_without_dispatch(monkeypatch):
+    monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", True)
+    monkeypatch.setattr("config.WEB_SAFE_MODE", False)
+    actions = MagicMock()
+
+    result = execute_tool("open_app", {"name": "calculator", "extra": "blocked"}, actions)
+
+    assert result.status == ActionStatus.UNSUPPORTED
+    actions.open_app.assert_not_called()
+
+
+def test_model_generated_close_app_never_reaches_handler(monkeypatch):
+    monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", True)
+    monkeypatch.setattr("config.WEB_SAFE_MODE", False)
+    actions = MagicMock()
+
+    result = execute_tool("close_app", {"name": "calculator"}, actions)
+
+    assert result.status == ActionStatus.DENIED
+    assert result.detail == "model_confirmation_required"
+    actions.close_app.assert_not_called()

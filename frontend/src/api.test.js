@@ -37,12 +37,11 @@ describe("api config", () => {
 
     expect(post).toHaveBeenCalledWith(
       "http://localhost:8000/command",
-      {
+      expect.objectContaining({
         command: "hello",
         mode: "voice",
-        confirm: false,
-        pending_command: null,
-      },
+        approval_token: null,
+      }),
       { headers: { "x-meero-api-key": "secret-key" } },
     );
   });
@@ -59,12 +58,11 @@ describe("api config", () => {
 
     expect(post).toHaveBeenCalledWith(
       "http://localhost:8000/command",
-      {
+      expect.objectContaining({
         command: "hello",
         mode: "voice",
-        confirm: false,
-        pending_command: null,
-      },
+        approval_token: null,
+      }),
       { headers: {} },
     );
   });
@@ -82,7 +80,7 @@ describe("api config", () => {
     const audio = new Blob(["wav"], { type: "audio/wav" });
     await sendVoiceCommand(audio, {
       synthesize: false,
-      pendingCommand: "close calculator",
+      approvalToken: "opaque-token",
     });
 
     const [url, form, options] = post.mock.calls[0];
@@ -91,7 +89,9 @@ describe("api config", () => {
     expect(form.get("audio")).toBeInstanceOf(File);
     expect(form.get("audio").name).toBe("command.wav");
     expect(form.get("synthesize")).toBe("false");
-    expect(form.get("pending_command")).toBe("close calculator");
+    expect(form.get("approval_token")).toBe("opaque-token");
+    expect(form.get("command_id")).toBeTruthy();
+    expect(form.get("session_id")).toBeTruthy();
     expect(options).toEqual({ headers: { "x-meero-api-key": "voice-key" } });
   });
 

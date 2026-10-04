@@ -184,7 +184,7 @@ describe("App typed fallback", () => {
       .mockResolvedValueOnce({
         response: "Please confirm.",
         action_status: "confirmation_required",
-        pending_command: "open settings",
+        approval_token: "opaque-token",
         sentiment: "neutral",
       })
       .mockResolvedValueOnce({
@@ -214,9 +214,8 @@ describe("App typed fallback", () => {
       await Promise.resolve();
     });
 
-    expect(sendCommand).toHaveBeenLastCalledWith("open settings", {
-      confirm: true,
-      pendingCommand: "open settings",
+    expect(sendCommand).toHaveBeenLastCalledWith("yes", {
+      approvalToken: "opaque-token",
     });
     expect(screen.queryByLabelText("Action confirmation")).not.toBeInTheDocument();
   });

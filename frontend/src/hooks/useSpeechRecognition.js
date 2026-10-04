@@ -23,7 +23,9 @@ const extractWakeCommand = (text) => {
 const clean = (text) =>
   text.toLowerCase().replace(/[.,!?;:'"]/g, "").replace(/\s+/g, " ").trim();
 
-const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = null) => {
+const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = null, options = {}) => {
+  const fallbackWakeSourceRef = useRef(options.wakeSourceEnabled ?? true);
+  const wakeSourceRef = options.wakeSourceRef || fallbackWakeSourceRef;
   const recRef = useRef(null);
   const stateRef = useRef(currentState);
   const [isConversing, setIsConversing] = useState(false);
@@ -37,6 +39,7 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
   const manualRef = useRef(false);     // true = push-to-talk
   const timerRef = useRef(null);
   const isRestartingRef = useRef(false);
+  const wakeSourceWasEnabledRef = useRef(false);
 
   useEffect(() => { stateRef.current = currentState; }, [currentState]);
   useEffect(() => { wakeRef.current = wakeWordEnabled; }, [wakeWordEnabled]);
@@ -56,7 +59,7 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       // Don't restart if disabled OR manual mode OR speaking
-      if (!wakeRef.current || manualRef.current) return;
+      if (!wakeRef.current || !wakeSourceRef.current || manualRef.current) return;
       if (stateRef.current === "processing" || stateRef.current === "speaking") return;
       if (isRestartingRef.current) return;
 
@@ -72,15 +75,27 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
         }, 150);
       }
     }, ms);
-  }, []);
+  }, [wakeSourceRef]);
 
   // ── Start Active Listening (Continued Conversation) ────────────
+  useEffect(() => {
+    const enabled = wakeRef.current && wakeSourceRef.current;
+    if (enabled === wakeSourceWasEnabledRef.current) return;
+    wakeSourceWasEnabledRef.current = enabled;
+    if (!enabled) {
+      clearTimeout(timerRef.current);
+      wakeActiveRef.current = false;
+      try { recRef.current?.abort(); } catch { /* */ }
+      return;
+    }
+    restartWake(0);
+  });
   const startActiveListening = useCallback(() => {
-    if (!recRef.current) return;
+    if (!recRef.current || !wakeSourceRef.current) return;
     logger.log("[Wake] Starting ACTIVE listening (Continued Conversation)");
     wakeActiveRef.current = true;
     try { recRef.current.start(); } catch { /* running */ }
-  }, []);
+  }, [wakeSourceRef]);
 
   // ── Init Recognition ───────────────────────────────────────────
   useEffect(() => {
@@ -107,7 +122,7 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
 
     rec.onresult = (e) => {
       const text = clean(e.results[0][0].transcript);
-      logger.log("[Heard]", text);
+      logger.log("[Heard]");
 
       // MANUAL
       if (manualRef.current) {
@@ -120,7 +135,7 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
       }
 
       // WAKE PASSIVE (scanning for wake word with word boundary matching)
-      if (wakeRef.current && !wakeActiveRef.current) {
+      if (wakeRef.current && wakeSourceRef.current && !wakeActiveRef.current) {
         if (matchesWakeVariant(text)) {
           logger.log("[Wake] Detected!");
           // Check for inline command: "Hey Meero open YouTube"
@@ -143,7 +158,7 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
       }
 
       // WAKE ACTIVE (Continued Conversation / Command)
-      if (wakeRef.current && wakeActiveRef.current) {
+      if (wakeRef.current && wakeSourceRef.current && wakeActiveRef.current) {
         wakeActiveRef.current = false; // Reset active flag on success
         playListeningStop();
         finalizeRecognition("processing", text);
@@ -172,7 +187,7 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
       if (manualRef.current) return;
 
       // Wake Mode -> handled by restart logic
-      if (wakeRef.current) {
+      if (wakeRef.current && wakeSourceRef.current) {
         if (stateRef.current === "processing" || stateRef.current === "speaking") return;
 
         // If we were in ACTIVE mode and it ended without result (silence/timeout),
@@ -190,11 +205,11 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
     };
 
     return () => clearTimeout(timerRef.current);
-  }, [finalizeRecognition, setState, restartWake]);
+  }, [finalizeRecognition, setState, restartWake, wakeSourceRef]);
 
   // ── Toggles ────────────────────────────────────────────────────
   useEffect(() => {
-    if (wakeWordEnabled) {
+    if (wakeWordEnabled && wakeSourceRef.current) {
       manualRef.current = false;
       wakeActiveRef.current = false;
       restartWake(200);
@@ -204,13 +219,13 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
       try { recRef.current?.abort(); } catch { /* */ }
       setState("idle");
     }
-  }, [wakeWordEnabled, restartWake, setState]);
+  }, [wakeWordEnabled, restartWake, setState, wakeSourceRef]);
 
   useEffect(() => {
-    if (currentState === "idle" && wakeRef.current && !manualRef.current) {
+    if (currentState === "idle" && wakeRef.current && wakeSourceRef.current && !manualRef.current) {
       restartWake(300);
     }
-  }, [currentState, restartWake]);
+  }, [currentState, restartWake, wakeSourceRef]);
 
   // ── Mic Button ─────────────────────────────────────────────────
   const toggleListen = useCallback(() => {

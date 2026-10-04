@@ -32,6 +32,8 @@ class VoiceCommandResponse(BaseModel):
     action_status: str
     sentiment: str = "neutral"
     pending_command: Optional[str] = None
+    command_id: Optional[str] = None
+    approval_token: Optional[str] = None
     metadata: dict[str, Any] = Field(default_factory=dict)
     audio_base64: Optional[str] = None
     audio_mime_type: Optional[str] = None

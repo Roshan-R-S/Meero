@@ -25,6 +25,10 @@ def client():
         # Reset rate limiter for each test
         import backend.app as server
         server.CLIENT_COMMAND_TIMES.clear()
+        server.CONVERSATION_HISTORY.clear()
+        server._command_registry._completed.clear()
+        server._command_registry._running.clear()
+        server._approval_store._records.clear()
         server.config.MEERO_API_KEY = ""
         server.config.REQUIRE_API_KEY = False
         server.config.PROTECT_METRICS = False
@@ -113,7 +117,7 @@ class TestCommandEndpoint:
         response = client.post("/command", json={"command": "what time is it"})
         assert response.status_code == 200
         data = response.json()
-        assert data["action_status"] == "success"
+        assert data["action_status"] == "succeeded"
         # Actions handles this directly and speaks via mock,
         # so the response comes from the mock engine captured output
         assert len(data["response"]) > 0
@@ -122,15 +126,15 @@ class TestCommandEndpoint:
         response = client.post("/command", json={"command": "tell me a joke"})
         assert response.status_code == 200
         data = response.json()
-        assert data["action_status"] == "success"
+        assert data["action_status"] == "succeeded"
         assert len(data["response"]) > 0
 
     def test_unknown_command_uses_fallback(self, client):
         response = client.post("/command", json={"command": "what is the meaning of life"})
         assert response.status_code == 200
         data = response.json()
-        assert data["action_status"] == "success"
-        # Should contain the mocked LLM response
+        # No fallback provider is loaded in this lightweight test fixture.
+        assert data["action_status"] == "unsupported"
         assert len(data["response"]) > 0
 
     def test_response_has_sentiment(self, client):
@@ -149,34 +153,39 @@ class TestCommandEndpoint:
         assert response.status_code == 200
         data = response.json()
         assert data["action_status"] == "confirmation_required"
-        assert data.get("pending_command") == "open settings"
+        assert data["approval_token"]
+        assert data.get("pending_command") is None
 
-    def test_delete_command_requires_confirmation(self, client):
+    def test_unhandled_destructive_words_do_not_create_an_approval(self, client):
         response = client.post("/command", json={"command": "delete all files"})
         assert response.status_code == 200
         data = response.json()
-        assert data["action_status"] == "confirmation_required"
-        assert data.get("pending_command") == "delete all files"
+        assert data["action_status"] == "unsupported"
+        assert data.get("approval_token") is None
 
     @patch("core.actions.app_launcher.find_and_open_app", return_value=(True, "Opening settings."))
     def test_sensitive_command_executes_after_confirm(self, mock_open, client, monkeypatch):
         monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", True)
         monkeypatch.setattr("config.WEB_SAFE_MODE", False)
-        # Step 1: request confirmation
-        client.post("/command", json={"command": "open settings"})
+        # Step 1: the server creates a single-use, opaque approval.
+        initial = client.post("/command", json={"command": "open settings"})
+        approval_token = initial.json()["approval_token"]
 
-        # Step 2: explicit confirmation executes the pending command
+        # Step 2: only the opaque token is returned; no client command is trusted.
         response = client.post(
             "/command",
-            json={
-                "command": "yes",
-                "confirm": True,
-                "pending_command": "open settings",
-            },
+            json={"command": "yes", "approval_token": approval_token},
         )
         assert response.status_code == 200
         data = response.json()
-        assert data["action_status"] == "success"
+        assert data["action_status"] == "succeeded"
+        mock_open.assert_called_once()
+
+        replay = client.post(
+            "/command",
+            json={"command": "yes", "approval_token": approval_token},
+        )
+        assert replay.json()["action_status"] == "denied"
         mock_open.assert_called_once()
 
     def test_command_requires_api_key_when_configured(self, client, monkeypatch):
@@ -210,7 +219,7 @@ class TestCommandEndpoint:
         )
 
         assert response.status_code == 200
-        assert response.json()["action_status"] == "success"
+        assert response.json()["action_status"] == "succeeded"
 
     def test_command_requires_configured_key_when_required(self, client, monkeypatch):
         import backend.app as server
@@ -230,7 +239,7 @@ class TestCommandEndpoint:
 
         assert response.status_code == 200
         data = response.json()
-        assert data["action_status"] == "blocked"
+        assert data["action_status"] == "denied"
         assert data["metadata"]["fallback_reason"] == "desktop_mode_disabled"
 
 
@@ -264,7 +273,7 @@ class TestRateLimiting:
         # At least one should succeed, the other may be rate-limited
         responses = [r1.json(), r2.json()]
         statuses = [r["action_status"] for r in responses]
-        assert "success" in statuses
+        assert "succeeded" in statuses
         assert "rate_limited" in statuses
 
     def test_rate_limit_is_per_client(self, monkeypatch):
@@ -280,8 +289,8 @@ class TestRateLimiting:
         first = first_client.post("/command", json={"command": "time"})
         second = second_client.post("/command", json={"command": "time"})
 
-        assert first.json()["action_status"] == "success"
-        assert second.json()["action_status"] == "success"
+        assert first.json()["action_status"] == "succeeded"
+        assert second.json()["action_status"] == "succeeded"
 
     def test_rate_limit_fail_open_false(self, monkeypatch):
         from backend.app import app

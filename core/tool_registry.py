@@ -6,6 +6,9 @@ import dataclasses
 import logging
 from typing import Any
 
+from .action_policy import ActionAuthorizationPolicy
+from .action_result import ActionCancelled, ActionResult, ActionStatus
+
 logger = logging.getLogger(__name__)
 
 
@@ -22,7 +25,7 @@ TOOL_SPECS: list[ToolSpec] = [
         description="Launch a desktop application by name (e.g. notepad, calculator, vscode, spotify).",
         parameters={
             "type": "object",
-            "properties": {"name": {"type": "string", "description": "The name of the application."}},
+            "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 128, "description": "The name of the application."}},
             "required": ["name"],
         },
     ),
@@ -40,7 +43,7 @@ TOOL_SPECS: list[ToolSpec] = [
         description="Open a website in the default browser.",
         parameters={
             "type": "object",
-            "properties": {"site": {"type": "string", "description": "Website name or domain (e.g. github, youtube, reddit)."}},
+            "properties": {"site": {"type": "string", "minLength": 1, "maxLength": 256, "description": "Website name or domain (e.g. github, youtube, reddit)."}},
             "required": ["site"],
         },
     ),
@@ -68,8 +71,8 @@ TOOL_SPECS: list[ToolSpec] = [
         parameters={
             "type": "object",
             "properties": {
-                "message": {"type": "string", "description": "What to remind the user about."},
-                "delay_seconds": {"type": "number", "description": "Seconds from now when the reminder is due."},
+                "message": {"type": "string", "minLength": 1, "maxLength": 500, "description": "What to remind the user about."},
+                "delay_seconds": {"type": "number", "minimum": 1, "maximum": 31536000, "description": "Seconds from now when the reminder is due."},
             },
             "required": ["message", "delay_seconds"],
         },
@@ -122,11 +125,74 @@ TOOL_SPECS: list[ToolSpec] = [
         description="Search Wikipedia for summary information on a topic.",
         parameters={
             "type": "object",
-            "properties": {"query": {"type": "string", "description": "Topic to search for."}},
+            "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 300, "description": "Topic to search for."}},
             "required": ["query"],
         },
     ),
 ]
+
+
+class ToolValidationError(ValueError):
+    """Raised when an LLM tool call does not match its declared contract."""
+
+
+_TOOL_BY_NAME = {tool.name: tool for tool in TOOL_SPECS}
+_FIELD_LIMITS = {
+    ("open_app", "name"): (1, 128),
+    ("close_app", "name"): (1, 128),
+    ("open_website", "site"): (1, 256),
+    ("schedule_reminder", "message"): (1, 500),
+    ("schedule_reminder", "delay_seconds"): (1, 31_536_000),
+    ("search_wikipedia", "query"): (1, 300),
+}
+
+
+def get_tool_spec(tool_name: str) -> ToolSpec | None:
+    return _TOOL_BY_NAME.get(tool_name)
+
+
+def validate_tool_call(tool_name: str, args: Any) -> dict[str, Any]:
+    """Validate the supported JSON Schema subset before dispatching a tool."""
+    spec = get_tool_spec(tool_name)
+    if spec is None:
+        raise ToolValidationError("unknown_tool")
+    if not isinstance(args, dict):
+        raise ToolValidationError("arguments_must_be_an_object")
+
+    schema = spec.parameters
+    properties = schema.get("properties", {})
+    unknown = set(args) - set(properties)
+    if unknown:
+        raise ToolValidationError("unknown_argument")
+    missing = [name for name in schema.get("required", ()) if name not in args]
+    if missing:
+        raise ToolValidationError("missing_required_argument")
+
+    validated: dict[str, Any] = {}
+    for name, value in args.items():
+        field_schema = properties[name]
+        expected_type = field_schema.get("type")
+        if expected_type == "string":
+            if not isinstance(value, str):
+                raise ToolValidationError("invalid_argument_type")
+            value = value.strip()
+            lower, upper = _FIELD_LIMITS.get((tool_name, name), (0, 10_000))
+            if not (lower <= len(value) <= upper):
+                raise ToolValidationError("invalid_string_length")
+        elif expected_type == "number":
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ToolValidationError("invalid_argument_type")
+            lower, upper = _FIELD_LIMITS.get((tool_name, name), (None, None))
+            if (lower is not None and value < lower) or (upper is not None and value > upper):
+                raise ToolValidationError("numeric_argument_out_of_bounds")
+        elif expected_type == "object" and not isinstance(value, dict):
+            raise ToolValidationError("invalid_argument_type")
+
+        allowed_values = field_schema.get("enum")
+        if allowed_values is not None and value not in allowed_values:
+            raise ToolValidationError("invalid_argument_value")
+        validated[name] = value
+    return validated
 
 
 def format_tools_for_prompt() -> str:
@@ -140,81 +206,113 @@ def format_tools_for_prompt() -> str:
     return "\n".join(lines)
 
 
+def _result_from_dispatch(result: Any, collector, tool_name: str) -> ActionResult:
+    if isinstance(result, ActionResult):
+        if collector.get_response():
+            return ActionResult(
+                result.status,
+                collector.get_response(),
+                detail=result.detail,
+                metadata=result.metadata,
+            )
+        return result
+    return ActionResult(
+        ActionStatus.SUCCEEDED,
+        collector.get_response() or f"Executed {tool_name}.",
+        detail="tool_completed",
+    )
+
+
 def execute_tool(
     tool_name: str,
     args: dict[str, Any],
     actions: Any,
+    *,
     client_is_local: bool = True,
-) -> str:
-    """
-    Execute a tool call using the Actions instance or underlying services.
-    Enforces local desktop mode, web-safe mode, and app allowlists.
-    Returns the action's spoken result text.
-    """
-    import config
+    confirmed: bool = False,
+    model_generated: bool = True,
+    authorization_policy: ActionAuthorizationPolicy | None = None,
+) -> ActionResult:
+    """Validate, authorize, and dispatch one typed local tool invocation."""
+    try:
+        validated_args = validate_tool_call(tool_name, args)
+    except ToolValidationError as exc:
+        return ActionResult(
+            ActionStatus.UNSUPPORTED,
+            "I could not run that tool request.",
+            detail=str(exc),
+        )
 
-    desktop_tools = {
-        "open_app", "close_app", "set_volume", "media_control",
-        "schedule_reminder", "window_action", "take_screenshot", "lock_screen",
-    }
-    if tool_name in desktop_tools:
-        if not client_is_local:
-            return "Desktop control is available only from the local machine."
-        if not getattr(config, "LOCAL_DESKTOP_MODE", False) or getattr(config, "WEB_SAFE_MODE", True):
-            return "Desktop control is disabled. Enable LOCAL_DESKTOP_MODE to use that command."
+    policy = authorization_policy or ActionAuthorizationPolicy()
+    decision = policy.authorize(
+        tool_name,
+        client_is_local=client_is_local,
+        confirmed=confirmed,
+        model_generated=model_generated,
+    )
+    if not decision.allowed:
+        return ActionResult(
+            decision.status or ActionStatus.DENIED,
+            decision.response,
+            detail=decision.reason or "tool_not_authorized",
+        )
 
-    # Create a temporary collector if actions doesn't have a direct string return
     from core.response_collector import ResponseCollector
+
     collector = ResponseCollector()
     original_speak = getattr(actions, "speak", None)
-
-    # Intercept speech output to capture response
     actions.speak = collector.speak
     try:
         if tool_name == "open_app":
-            app_name = args.get("name", "")
-            actions.open_app(f"open {app_name}")
+            result = actions.open_app(f"open {validated_args['name']}")
         elif tool_name == "close_app":
-            app_name = args.get("name", "")
-            actions.close_app(f"close {app_name}")
+            result = actions.close_app(f"close {validated_args['name']}")
         elif tool_name == "open_website":
-            site = args.get("site", "")
-            actions.open_website(f"open {site}")
+            result = actions.open_website(f"open {validated_args['site']}")
         elif tool_name == "set_volume":
-            action = args.get("action", "up")
-            actions.volume_control(f"volume {action}")
+            result = actions.volume_control(f"volume {validated_args['action']}")
         elif tool_name == "media_control":
-            action = args.get("action", "play_pause")
-            actions.handle_media_control(action)
+            result = actions.handle_media_control(
+                {"play_pause": "pause", "next": "next", "previous": "previous", "stop": "stop"}[validated_args["action"]]
+            )
         elif tool_name == "schedule_reminder":
-            msg = args.get("message", "Reminder")
-            delay = float(args.get("delay_seconds", 60))
             from core.reminder_service import get_reminder_service
-            srv = get_reminder_service()
-            srv.schedule(msg, delay)
-            time_desc = f"{int(delay)} seconds" if delay < 60 else f"{int(delay // 60)} minutes"
-            actions.speak(f"Scheduled reminder: {msg} in {time_desc}.")
-        elif tool_name == "window_action":
-            action = args.get("action", "minimize_all")
-            actions.handle_window_management(action)
-        elif tool_name == "take_screenshot":
-            actions.take_screenshot()
-        elif tool_name == "lock_screen":
-            actions.handle_quick_system("lock screen")
-        elif tool_name == "tell_time":
-            q_type = args.get("query_type", "time")
-            actions.tell_time(q_type)
-        elif tool_name == "tell_joke":
-            actions.tell_joke()
-        elif tool_name == "system_condition":
-            actions.system_condition()
-        elif tool_name == "search_wikipedia":
-            q = args.get("query", "")
-            actions.search_wikipedia(f"search wikipedia for {q}")
-        else:
-            return f"Unknown tool: {tool_name}"
 
-        return collector.get_response() or f"Executed {tool_name}."
+            delay = float(validated_args["delay_seconds"])
+            get_reminder_service().schedule(validated_args["message"], delay)
+            time_desc = f"{int(delay)} seconds" if delay < 60 else f"{int(delay // 60)} minutes"
+            actions.speak(f"Scheduled reminder in {time_desc}.")
+            result = None
+        elif tool_name == "window_action":
+            command = {
+                "minimize_all": "minimize all",
+                "maximize": "maximize",
+                "minimize": "minimize",
+                "snap_left": "snap left",
+                "snap_right": "snap right",
+                "switch": "switch window",
+            }[validated_args["action"]]
+            result = actions.handle_window_management(command)
+        elif tool_name == "take_screenshot":
+            result = actions.take_screenshot()
+        elif tool_name == "lock_screen":
+            result = actions.handle_quick_system("lock screen")
+        elif tool_name == "tell_time":
+            result = actions.tell_time(validated_args["query_type"])
+        elif tool_name == "tell_joke":
+            result = actions.tell_joke()
+        elif tool_name == "system_condition":
+            result = actions.system_condition()
+        elif tool_name == "search_wikipedia":
+            result = actions.search_wikipedia(f"search wikipedia for {validated_args['query']}")
+        else:  # Kept defensive if a registry entry is added without dispatch.
+            return ActionResult(ActionStatus.UNSUPPORTED, "I could not run that tool request.", detail="missing_dispatch")
+        return _result_from_dispatch(result, collector, tool_name)
+    except ActionCancelled:
+        return ActionResult(ActionStatus.CANCELLED, "Action cancelled.", detail="user_cancelled")
+    except Exception:
+        logger.exception("Tool execution failed: %s", tool_name)
+        return ActionResult(ActionStatus.FAILED, "I could not complete that action.", detail="tool_execution_failed")
     finally:
         if original_speak is not None:
             actions.speak = original_speak

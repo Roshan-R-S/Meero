@@ -15,7 +15,7 @@ try:
     _orchestrator = AIOrchestrator()
 except Exception as exc:
     _init_error = exc
-    logger.error("Command orchestrator initialization failed: %s", exc)
+    logger.error("Command orchestrator initialization failed")
 
 
 def execute_command(query: str, **kwargs):

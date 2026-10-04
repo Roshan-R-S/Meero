@@ -78,11 +78,11 @@ def log_audit_event(
             "intent": intent,
             "latency_ms": latency_ms,
         }
-        if confirmation_phrase:
-            event["confirmation_phrase"] = confirmation_phrase
         if getattr(config, "AUDIT_LOG_COMMAND_TEXT", False):
             event["command"] = command
             event["response"] = response
+            if confirmation_phrase:
+                event["confirmation_phrase"] = confirmation_phrase
 
         handler = _get_rotating_handler(current_path)
         record = logging.LogRecord(
@@ -97,4 +97,4 @@ def log_audit_event(
         handler.emit(record)
         handler.flush()
     except Exception as e:
-        logger.error(f"Failed to write audit log: {e}")
+        logger.error("Failed to write audit log")

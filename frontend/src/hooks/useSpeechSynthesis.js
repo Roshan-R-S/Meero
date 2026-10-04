@@ -92,8 +92,8 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
         if (!receivedChunk) {
           throw new Error("No audio chunks received from stream");
         }
-      } catch (err) {
-        logger.error("[TTS] XTTS streaming synthesis failed, falling back to full synthesis/browser TTS:", err);
+      } catch {
+        logger.error("tts_streaming_synthesis_failed");
         try {
           const headers = { "Content-Type": "application/json" };
           if (AUTH_VALUE) headers["x-meero-api-key"] = AUTH_VALUE;
@@ -125,16 +125,16 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
             if (onComplete) onComplete();
           };
 
-          audio.onerror = (audioErr) => {
+          audio.onerror = () => {
             URL.revokeObjectURL(url);
             audioRef.current = null;
-            logger.error("[TTS] XTTS audio playback error:", audioErr);
+            logger.error("tts_audio_playback_failed");
             _playBrowserTTS(text);
           };
 
           await audio.play();
-        } catch (fallbackErr) {
-          logger.error("[TTS] Full synthesis also failed, falling back to browser TTS:", fallbackErr);
+        } catch {
+          logger.error("tts_fallback_synthesis_failed");
           _playBrowserTTS(text);
         }
       }

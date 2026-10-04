@@ -16,7 +16,7 @@ def test_desktop_command_blocked_when_desktop_mode_disabled(monkeypatch):
 
     outcome = execute_command("open calculator")
 
-    assert outcome.action_status == "blocked"
+    assert outcome.action_status == "denied"
     assert outcome.metadata["fallback_reason"] == "desktop_mode_disabled"
 
 
@@ -26,7 +26,7 @@ def test_desktop_command_blocked_for_nonlocal_client(monkeypatch):
 
     outcome = execute_command("volume up", client_is_local=False)
 
-    assert outcome.action_status == "blocked"
+    assert outcome.action_status == "denied"
     assert outcome.metadata["fallback_reason"] == "local_request_required"
 
 
@@ -42,6 +42,6 @@ def test_raw_query_is_preserved_for_llm_and_memory(monkeypatch):
         append_conversation_fn=lambda query, response: memory.append((query, response)),
     )
 
-    assert outcome.action_status == "success"
+    assert outcome.action_status == "succeeded"
     assert llm.queries == ["Who Is Roshan R S?"]
     assert memory[0][0] == "Who Is Roshan R S?"
