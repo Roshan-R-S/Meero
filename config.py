@@ -1,9 +1,8 @@
-
-import os
 import json
+import os
 import shutil
 import sys
-
+from urllib.parse import urlsplit
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _ORIGINAL_ENV_KEYS = set(os.environ)
@@ -23,11 +22,10 @@ def _load_env_file(path, override_loaded=False):
             value = value.strip().strip("\"'")
             if not key:
                 continue
-            # If the key existed in the original process environment, only
-            # skip it when not explicitly allowing overrides. When
-            # `override_loaded` is True (used for backend/.env) we should
-            # allow replacing previously loaded values.
-            if key in _ORIGINAL_ENV_KEYS and not override_loaded:
+            # Explicit process environment variables always take precedence over
+            # .env files; `override_loaded=True` lets backend/.env replace
+            # values loaded from earlier .env files (e.g. root .env).
+            if key in _ORIGINAL_ENV_KEYS:
                 continue
             if override_loaded or key not in os.environ:
                 os.environ[key] = value
@@ -50,9 +48,11 @@ def _env_list(name, default):
         return default
     return [item.strip() for item in value.split(",") if item.strip()]
 
+
 # Assistant Settings
 ASSISTANT_NAME = "Meero"
 USER_NAME = os.environ.get("MEERO_USER_NAME", "User")
+
 
 # Paths
 # Source checkouts keep state in the repository data directory. Frozen desktop
@@ -98,10 +98,10 @@ LABEL_ENCODER_FILE = os.path.join(MODEL_DIR, "label_encoder.pkl")
 
 
 # Apps — resolved dynamically so paths work on any Windows install
-CALCULATOR_PATH = shutil.which('calc') or 'C:\\Windows\\System32\\calc.exe'
-NOTEPAD_PATH = shutil.which('notepad') or 'C:\\Windows\\System32\\notepad.exe'
-PAINT_PATH = shutil.which('mspaint') or 'C:\\Windows\\System32\\mspaint.exe'
-VSCODE_PATH = shutil.which('code') or 'C:\\Windows\\System32\\code.exe'
+CALCULATOR_PATH = shutil.which("calc") or "C:\\Windows\\System32\\calc.exe"
+NOTEPAD_PATH = shutil.which("notepad") or "C:\\Windows\\System32\\notepad.exe"
+PAINT_PATH = shutil.which("mspaint") or "C:\\Windows\\System32\\mspaint.exe"
+VSCODE_PATH = shutil.which("code") or "C:\\Windows\\System32\\code.exe"
 
 # Social Media URLs
 SOCIAL_MEDIA_URLS = {
@@ -109,15 +109,15 @@ SOCIAL_MEDIA_URLS = {
     "whatsapp": "https://web.whatsapp.com/",
     "discord": "https://discord.com/",
     "instagram": "https://www.instagram.com/",
-    "youtube": "https://www.youtube.com/"
+    "youtube": "https://www.youtube.com/",
 }
 
 # University Schedule (loaded from data/schedule.json)
 _schedule_path = os.path.join(BASE_DIR, "data", "schedule.json")
 try:
-    with open(_schedule_path, "r") as _f:
+    with open(_schedule_path, "r", encoding="utf-8") as _f:
         SCHEDULE = json.load(_f)
-except FileNotFoundError:
+except (FileNotFoundError, json.JSONDecodeError):
     SCHEDULE = {}
 
 # LLM Configuration
@@ -164,17 +164,28 @@ def _resolve_teacher_model_paths():
 DEFAULT_GGUF_TEACHER_MODEL_PATHS = _resolve_teacher_model_paths()
 
 # Feature flags
-# Set to False to disable loading/using the neural net or local LLM fallback
-USE_NEURAL_NET = True
-USE_LLM = True
+# The committed classifier currently remains opt-in until it passes the independent
+# release gates. The local GGUF fallback remains available and never leaves the host.
+USE_NEURAL_NET = _env_bool("USE_NEURAL_NET", True)
+USE_LLM = _env_bool("USE_LLM", True)
+
+
+def _has_nvidia_gpu_driver() -> bool:
+    return bool(
+        shutil.which("nvidia-smi")
+        or (os.name == "nt" and os.path.exists(r"C:\Windows\System32\nvidia-smi.exe"))
+    )
 
 
 def _default_llm_device() -> str:
     explicit = os.environ.get("LLM_DEVICE") or os.environ.get("LOCAL_LLM_DEVICE")
     if explicit:
         return explicit.strip().lower()
+    if not _has_nvidia_gpu_driver():
+        return "cpu"
     try:
         import torch
+
         if torch.cuda.is_available():
             return "gpu"
     except Exception:
@@ -188,6 +199,14 @@ WEB_SAFE_MODE = _env_bool("WEB_SAFE_MODE", True)
 CORS_ORIGINS = _env_list("CORS_ORIGINS", ["http://localhost:5173", "http://127.0.0.1:5173"])
 RATE_LIMIT_COOLDOWN = float(os.environ.get("RATE_LIMIT_COOLDOWN", "1.0"))
 MEERO_API_KEY = os.environ.get("MEERO_API_KEY", "")
+AUTH_MODE = os.environ.get("AUTH_MODE", "api_key").strip().lower()
+AUTH_PASSWORD_HASH = os.environ.get("AUTH_PASSWORD_HASH", "")
+AUTH_SESSION_TTL_SECONDS = float(os.environ.get("AUTH_SESSION_TTL_SECONDS", str(12 * 60 * 60)))
+AUTH_SESSION_DB_PATH = os.environ.get(
+    "AUTH_SESSION_DB_PATH", os.path.join(DATA_DIR, "auth_sessions.db")
+)
+AUTH_COOKIE_SECURE = _env_bool("AUTH_COOKIE_SECURE", True)
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "")
 # API key requirement: False by default for local desktop / test environments.
 # In networked or production deployments (see docker-compose.prod.yml), set to True.
 REQUIRE_API_KEY = _env_bool("REQUIRE_API_KEY", False)
@@ -195,12 +214,12 @@ REQUIRE_API_KEY = _env_bool("REQUIRE_API_KEY", False)
 # In LOCAL_DESKTOP_MODE, reject non-localhost CORS origins at startup to prevent
 # remote sites from accessing desktop automation endpoints.
 if LOCAL_DESKTOP_MODE:
-    _LOCAL_ORIGIN_PREFIXES = (
-        "http://localhost", "http://127.0.0.1",
-        "https://localhost", "https://127.0.0.1",
-    )
+    _LOCAL_ORIGIN_HOSTS = {"localhost", "127.0.0.1", "::1"}
     for _origin in CORS_ORIGINS:
-        if not any(_origin.startswith(_p) for _p in _LOCAL_ORIGIN_PREFIXES):
+        _parsed = urlsplit(_origin.strip())
+        if _parsed.scheme not in {"http", "https"} or (
+            (_parsed.hostname or "").lower() not in _LOCAL_ORIGIN_HOSTS
+        ):
             raise RuntimeError(
                 f"CORS origin '{_origin}' is not localhost but LOCAL_DESKTOP_MODE=true. "
                 "Remove the non-local origin or set LOCAL_DESKTOP_MODE=false."
@@ -230,19 +249,33 @@ TASK_DB_PATH = os.environ.get("TASK_DB_PATH", os.path.join(DATA_DIR, "tasks.db")
 TASK_MAX_STEPS = int(os.environ.get("TASK_MAX_STEPS", "8"))
 TASK_MAX_STEP_ARGUMENT_BYTES = int(os.environ.get("TASK_MAX_STEP_ARGUMENT_BYTES", "8192"))
 TASK_MAX_RUNTIME_SECONDS = float(os.environ.get("TASK_MAX_RUNTIME_SECONDS", "30"))
-KNOWLEDGE_DOCUMENT_ROOTS = tuple(_env_list("KNOWLEDGE_DOCUMENT_ROOTS", [os.path.join(BASE_DIR, "docs")]))
+TASK_STEP_LEASE_SECONDS = float(os.environ.get("TASK_STEP_LEASE_SECONDS", "30"))
+KNOWLEDGE_DOCUMENT_ROOTS = tuple(
+    _env_list("KNOWLEDGE_DOCUMENT_ROOTS", [os.path.join(BASE_DIR, "docs")])
+)
 KNOWLEDGE_MAX_FILES = int(os.environ.get("KNOWLEDGE_MAX_FILES", "250"))
 KNOWLEDGE_MAX_FILE_BYTES = int(os.environ.get("KNOWLEDGE_MAX_FILE_BYTES", str(512 * 1024)))
+KNOWLEDGE_MAX_TOTAL_BYTES = int(os.environ.get("KNOWLEDGE_MAX_TOTAL_BYTES", str(25 * 1024 * 1024)))
+KNOWLEDGE_CHUNK_CHARS = int(os.environ.get("KNOWLEDGE_CHUNK_CHARS", "2400"))
+KNOWLEDGE_INDEX_DB_PATH = os.environ.get(
+    "KNOWLEDGE_INDEX_DB_PATH", os.path.join(DATA_DIR, "document_index.db")
+)
 KNOWLEDGE_RESULT_CHAR_BUDGET = int(os.environ.get("KNOWLEDGE_RESULT_CHAR_BUDGET", "1800"))
 # Explicit local perception. Screen capture and accessibility snapshots are
 # disabled until the desktop owner enables them and confirms each request.
 PERCEPTION_ENABLED = _env_bool("PERCEPTION_ENABLED", False)
 PERCEPTION_APPROVAL_TTL_SECONDS = float(os.environ.get("PERCEPTION_APPROVAL_TTL_SECONDS", "60"))
 PERCEPTION_DB_PATH = os.environ.get("PERCEPTION_DB_PATH", os.path.join(DATA_DIR, "perception.db"))
-PERCEPTION_SCREENSHOT_DIR = os.environ.get("PERCEPTION_SCREENSHOT_DIR", os.path.join(DATA_DIR, "screenshots"))
-PERCEPTION_MAX_IMAGE_BYTES = int(os.environ.get("PERCEPTION_MAX_IMAGE_BYTES", str(10 * 1024 * 1024)))
+PERCEPTION_SCREENSHOT_DIR = os.environ.get(
+    "PERCEPTION_SCREENSHOT_DIR", os.path.join(DATA_DIR, "screenshots")
+)
+PERCEPTION_MAX_IMAGE_BYTES = int(
+    os.environ.get("PERCEPTION_MAX_IMAGE_BYTES", str(10 * 1024 * 1024))
+)
 PERCEPTION_MAX_OCR_CHARS = int(os.environ.get("PERCEPTION_MAX_OCR_CHARS", "4000"))
-PERCEPTION_ACCESSIBILITY_MAX_NODES = int(os.environ.get("PERCEPTION_ACCESSIBILITY_MAX_NODES", "100"))
+PERCEPTION_ACCESSIBILITY_MAX_NODES = int(
+    os.environ.get("PERCEPTION_ACCESSIBILITY_MAX_NODES", "100")
+)
 
 # External-content workflows stay narrow and disabled by default. Only an
 # explicitly allowlisted HTTPS origin may be opened after server-side approval.
@@ -253,13 +286,16 @@ BROWSER_WORKFLOW_ALLOWED_ORIGINS = tuple(_env_list("BROWSER_WORKFLOW_ALLOWED_ORI
 # operation is implemented without a separately enrolled adapter.
 INTEGRATIONS_ENABLED = _env_bool("INTEGRATIONS_ENABLED", False)
 INTEGRATION_ALLOWED_SCOPES = tuple(_env_list("INTEGRATION_ALLOWED_SCOPES", []))
-INTEGRATION_DRAFTS_DB_PATH = os.environ.get("INTEGRATION_DRAFTS_DB_PATH", os.path.join(DATA_DIR, "integration_drafts.db"))
+INTEGRATION_DRAFTS_DB_PATH = os.environ.get(
+    "INTEGRATION_DRAFTS_DB_PATH", os.path.join(DATA_DIR, "integration_drafts.db")
+)
 INTEGRATION_DRAFT_MAX_BYTES = int(os.environ.get("INTEGRATION_DRAFT_MAX_BYTES", "16384"))
 
 # Neural Net Hyperparameters (shared between training and inference)
 NEURAL_NET_MAXLEN = 20
 NEURAL_NET_VOCAB_SIZE = 1000
-NEURAL_NET_EMBEDDING_DIM = 16
+NEURAL_NET_EMBEDDING_DIM = int(os.environ.get("NEURAL_NET_EMBEDDING_DIM", "32"))
+NEURAL_NET_HIDDEN_DIM = int(os.environ.get("NEURAL_NET_HIDDEN_DIM", "64"))
 
 # Debug flag — when True, unhandled exception responses include the error
 # detail string.  Keep False in production to avoid leaking internals.
@@ -272,6 +308,8 @@ DEBUG_ERRORS = _env_bool("DEBUG_ERRORS", False)
 RATE_LIMIT_FAIL_OPEN = _env_bool("RATE_LIMIT_FAIL_OPEN", True)
 
 # Audit privacy — command and response text remain excluded unless explicitly enabled.
+AUDIT_LOG_ENABLED = _env_bool("AUDIT_LOG_ENABLED", True)
+AUDIT_LOG_PATH = os.environ.get("AUDIT_LOG_PATH", os.path.join(DATA_DIR, "audit.jsonl"))
 AUDIT_LOG_COMMAND_TEXT = _env_bool("AUDIT_LOG_COMMAND_TEXT", False)
 
 # Local voice. Models are installed explicitly; application startup never downloads them.
@@ -291,7 +329,11 @@ def _resolve_reference_audios() -> list[str]:
     if existing:
         return existing
     if os.path.isdir(VOICES_DIR):
-        wavs = [os.path.join(VOICES_DIR, f) for f in os.listdir(VOICES_DIR) if f.lower().endswith(".wav")]
+        wavs = [
+            os.path.join(VOICES_DIR, f)
+            for f in os.listdir(VOICES_DIR)
+            if f.lower().endswith(".wav")
+        ]
         if wavs:
             return sorted(wavs)
     return []
@@ -318,9 +360,10 @@ def _default_tts_provider() -> str:
     if explicit:
         return explicit.strip().lower()
 
-    if VOICE_CLONE_REFERENCE_AUDIOS:
+    if VOICE_CLONE_REFERENCE_AUDIOS and _has_nvidia_gpu_driver():
         try:
             import torch
+
             if torch.cuda.is_available():
                 return "xtts"
         except Exception:
@@ -364,6 +407,12 @@ VOICE_LLM_MAX_TOKENS = int(os.environ.get("VOICE_LLM_MAX_TOKENS", "96"))
 VOICE_STREAM_CHUNK_MIN_CHARS = int(os.environ.get("VOICE_STREAM_CHUNK_MIN_CHARS", "60"))
 VOICE_STREAM_CHUNK_MAX_CHARS = int(os.environ.get("VOICE_STREAM_CHUNK_MAX_CHARS", "180"))
 VOICE_WORKERS = int(os.environ.get("VOICE_WORKERS", "2"))
+VOICE_PROCESS_ISOLATION = _env_bool("VOICE_PROCESS_ISOLATION", True)
+VOICE_WORKER_MAX_PAYLOAD_BYTES = int(
+    os.environ.get("VOICE_WORKER_MAX_PAYLOAD_BYTES", str(20 * 1024 * 1024))
+)
+LLM_PROCESS_ISOLATION = _env_bool("LLM_PROCESS_ISOLATION", True)
+LLM_STARTUP_TIMEOUT_SECONDS = float(os.environ.get("LLM_STARTUP_TIMEOUT_SECONDS", "180"))
+LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "60"))
 VOICE_MAX_IN_FLIGHT = int(os.environ.get("VOICE_MAX_IN_FLIGHT", "4"))
 VOICE_TURN_REGISTRY_MAX = int(os.environ.get("VOICE_TURN_REGISTRY_MAX", "128"))
-

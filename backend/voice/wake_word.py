@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from typing import Iterable
 
 import config
@@ -32,7 +32,9 @@ class LocalWakeWordDetector:
     def status(self) -> dict:
         stt_status = self.stt.status()
         return {
-            "available": bool(getattr(config, "LOCAL_WAKE_WORD_ENABLED", True) and stt_status.get("available")),
+            "available": bool(
+                getattr(config, "LOCAL_WAKE_WORD_ENABLED", True) and stt_status.get("available")
+            ),
             "provider": stt_status.get("provider", "unknown"),
         }
 

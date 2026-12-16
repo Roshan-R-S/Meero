@@ -22,7 +22,9 @@ import config
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_DB_PATH = Path(os.environ.get("REMINDERS_DB_PATH", os.path.join(config.DATA_DIR, "reminders.db")))
+DEFAULT_DB_PATH = Path(
+    os.environ.get("REMINDERS_DB_PATH", os.path.join(config.DATA_DIR, "reminders.db"))
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -57,27 +59,61 @@ class ReminderService:
                     message TEXT NOT NULL,
                     due_at REAL NOT NULL,
                     created_at REAL NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'pending'
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    idempotency_key TEXT
                 )
                 """
             )
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(reminders)").fetchall()}
+            if "idempotency_key" not in columns:
+                conn.execute("ALTER TABLE reminders ADD COLUMN idempotency_key TEXT")
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_reminders_idempotency_key "
+                "ON reminders(idempotency_key) WHERE idempotency_key IS NOT NULL"
+            )
             conn.commit()
 
-    def schedule(self, message: str, delay_seconds: float) -> Reminder:
+    def schedule(
+        self,
+        message: str,
+        delay_seconds: float,
+        *,
+        idempotency_key: str | None = None,
+    ) -> Reminder:
         """Schedule a new reminder."""
         if delay_seconds <= 0:
             raise ValueError("Delay must be a positive number of seconds.")
+        if idempotency_key is not None and not re.fullmatch(
+            r"[A-Za-z0-9_-]{1,128}", idempotency_key
+        ):
+            raise ValueError("Invalid reminder idempotency key.")
         now = time.time()
         due_at = now + delay_seconds
         clean_message = message.strip() or "Reminder"
 
         with self._lock, sqlite3.connect(self.db_path) as conn:
             cursor = conn.cursor()
+            if idempotency_key is not None:
+                existing = cursor.execute(
+                    "SELECT id, message, due_at, created_at, status FROM reminders "
+                    "WHERE idempotency_key = ?",
+                    (idempotency_key,),
+                ).fetchone()
+                if existing is not None:
+                    return Reminder(
+                        id=existing[0],
+                        message=existing[1],
+                        due_at=existing[2],
+                        created_at=existing[3],
+                        status=existing[4],
+                    )
             cursor.execute(
-                "INSERT INTO reminders (message, due_at, created_at, status) VALUES (?, ?, ?, 'pending')",
-                (clean_message, due_at, now),
+                "INSERT INTO reminders "
+                "(message, due_at, created_at, status, idempotency_key) "
+                "VALUES (?, ?, ?, 'pending', ?)",
+                (clean_message, due_at, now, idempotency_key),
             )
-            reminder_id = cursor.lastrowid
+            reminder_id = int(cursor.lastrowid)
             conn.commit()
 
         reminder = Reminder(
@@ -126,7 +162,9 @@ class ReminderService:
                 return None
             cursor.execute("UPDATE reminders SET status = 'cancelled' WHERE id = ?", (row[0],))
             conn.commit()
-            return Reminder(id=row[0], message=row[1], due_at=row[2], created_at=row[3], status="cancelled")
+            return Reminder(
+                id=row[0], message=row[1], due_at=row[2], created_at=row[3], status="cancelled"
+            )
 
     def cancel_by_message(self, keyword: str) -> Optional[Reminder]:
         """Cancel the most recent pending reminder whose message contains the keyword.
@@ -142,8 +180,10 @@ class ReminderService:
             if keyword_lower in reminder.message.lower():
                 self.cancel(reminder.id)
                 return Reminder(
-                    id=reminder.id, message=reminder.message,
-                    due_at=reminder.due_at, created_at=reminder.created_at,
+                    id=reminder.id,
+                    message=reminder.message,
+                    due_at=reminder.due_at,
+                    created_at=reminder.created_at,
                     status="cancelled",
                 )
         return self.cancel_latest()
@@ -167,7 +207,9 @@ class ReminderService:
             due_rows = cursor.fetchall()
 
         for r in due_rows:
-            reminder = Reminder(id=r[0], message=r[1], due_at=r[2], created_at=r[3], status="completed")
+            reminder = Reminder(
+                id=r[0], message=r[1], due_at=r[2], created_at=r[3], status="completed"
+            )
             self._mark_completed(reminder.id)
             self._trigger_notification(reminder)
 
@@ -210,7 +252,9 @@ class ReminderService:
         if self._daemon_thread and self._daemon_thread.is_alive():
             return
         self._stop_event.clear()
-        self._daemon_thread = threading.Thread(target=self._run_daemon, daemon=True, name="ReminderDaemon")
+        self._daemon_thread = threading.Thread(
+            target=self._run_daemon, daemon=True, name="ReminderDaemon"
+        )
         self._daemon_thread.start()
         logger.info("Reminder service background daemon started.")
 
@@ -225,7 +269,7 @@ class ReminderService:
         while not self._stop_event.is_set():
             try:
                 self._check_and_trigger()
-            except Exception as exc:
+            except Exception:
                 logger.error("Reminder check failed")
             self._stop_event.wait(1.0)
 
@@ -265,7 +309,9 @@ def parse_reminder_query(query: str) -> Optional[tuple[str, float]]:
         amount = float(pattern_in_to.group(1))
         unit = pattern_in_to.group(2)
         message = pattern_in_to.group(3).strip()
-        multiplier = {"hour": 3600, "hr": 3600, "minute": 60, "min": 60, "second": 1, "sec": 1}[unit]
+        multiplier = {"hour": 3600, "hr": 3600, "minute": 60, "min": 60, "second": 1, "sec": 1}[
+            unit
+        ]
         return message, amount * multiplier
 
     # 2. "to [action] in X hours/minutes/seconds"
@@ -277,7 +323,9 @@ def parse_reminder_query(query: str) -> Optional[tuple[str, float]]:
         message = pattern_to_in.group(1).strip()
         amount = float(pattern_to_in.group(2))
         unit = pattern_to_in.group(3)
-        multiplier = {"hour": 3600, "hr": 3600, "minute": 60, "min": 60, "second": 1, "sec": 1}[unit]
+        multiplier = {"hour": 3600, "hr": 3600, "minute": 60, "min": 60, "second": 1, "sec": 1}[
+            unit
+        ]
         return message, amount * multiplier
 
     # 3. "set a timer for X hours/minutes/seconds" or "timer for X minutes"
@@ -289,8 +337,12 @@ def parse_reminder_query(query: str) -> Optional[tuple[str, float]]:
         amount = float(pattern_timer.group(1))
         unit = pattern_timer.group(2)
         label = pattern_timer.group(3)
-        multiplier = {"hour": 3600, "hr": 3600, "minute": 60, "min": 60, "second": 1, "sec": 1}[unit]
-        duration_desc = f"{int(amount) if amount.is_integer() else amount} {unit}{'s' if amount != 1 else ''}"
+        multiplier = {"hour": 3600, "hr": 3600, "minute": 60, "min": 60, "second": 1, "sec": 1}[
+            unit
+        ]
+        duration_desc = (
+            f"{int(amount) if amount.is_integer() else amount} {unit}{'s' if amount != 1 else ''}"
+        )
         message = f"Timer for {duration_desc}" + (f": {label.strip()}" if label else "")
         return message, amount * multiplier
 

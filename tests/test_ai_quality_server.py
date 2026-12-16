@@ -31,10 +31,14 @@ def client_with_server_state(monkeypatch, brain=None, llm=None, summary=""):
 
     server.CLIENT_COMMAND_TIMES.clear()
     server.CONVERSATION_HISTORY.clear()
-    server.CONVERSATION_HISTORY["default"] = [("previous question", "previous answer")]
     monkeypatch.setattr(server, "brain", brain)
     monkeypatch.setattr(server, "llm", llm)
     monkeypatch.setattr(server, "_memory_summary", lambda _session_id="default": summary)
+    monkeypatch.setattr(
+        server.memory_store,
+        "last",
+        lambda *_args, **_kwargs: [("previous question", "previous answer")],
+    )
     monkeypatch.setattr(server.memory_store, "append", lambda *args, **kwargs: None)
     return TestClient(server.app)
 

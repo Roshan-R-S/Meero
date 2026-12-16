@@ -8,16 +8,6 @@
  * Graceful degradation: if the ONNX model fails to load (missing file,
  * browser does not support WebAssembly, etc.) vadReady stays false and
  * callers fall back to the RMS-threshold path in useAudioRecorder.
- *
- * Usage:
- *   const { vadReady, startVAD, stopVAD } = useVAD();
- *
- *   startVAD((samples, probability) => {
- *     // samples: Float32Array of the current audio frame (512 samples @ 16 kHz)
- *     // probability: 0–1 speech likelihood for this frame
- *   });
- *
- *   stopVAD(); // resets the LSTM hidden state for the next recording
  */
 
 import { useCallback, useRef, useState } from "react";
@@ -35,7 +25,9 @@ export default function useVAD() {
   const [vadReady, setVadReady] = useState(false);
   const sessionRef = useRef(null);
   const loadingRef = useRef(false);
+  const loadPromiseRef = useRef(null);
   const callbackRef = useRef(null);
+  const inferChainRef = useRef(Promise.resolve());
 
   // Silero VAD stateful LSTM hidden state (h, c) — must persist across frames
   // within a single recording session, reset between sessions.
@@ -52,29 +44,34 @@ export default function useVAD() {
    * startVAD() call and cached for the lifetime of the component.
    */
   const _loadModel = useCallback(async () => {
-    if (sessionRef.current || loadingRef.current) return;
+    if (sessionRef.current) return true;
+    if (loadPromiseRef.current) return loadPromiseRef.current;
     loadingRef.current = true;
-    try {
-      // Dynamic import so onnxruntime-web is code-split and only loaded when needed
-      const ort = await import("onnxruntime-web");
+    const loadPromise = (async () => {
+      try {
+        // Dynamic import so onnxruntime-web is code-split and only loaded when needed
+        const ort = await import("onnxruntime-web");
 
-      // Point the WASM backend at the default /ort-wasm-*.wasm paths served by Vite
-      ort.env.wasm.wasmPaths = "/";
+        const session = await ort.InferenceSession.create(`${import.meta.env.BASE_URL}silero_vad.onnx`, {
+          executionProviders: ["wasm"],
+          graphOptimizationLevel: "all",
+        });
 
-      const session = await ort.InferenceSession.create("/silero_vad.onnx", {
-        executionProviders: ["wasm"],
-        graphOptimizationLevel: "all",
-      });
-
-      sessionRef.current = session;
-      setVadReady(true);
-      logger.log("[VAD] Silero VAD model loaded successfully");
-    } catch {
-      logger.log("vad_model_fallback");
-      // vadReady stays false — recorder falls back to RMS threshold
-    } finally {
-      loadingRef.current = false;
-    }
+        sessionRef.current = session;
+        setVadReady(true);
+        logger.log("[VAD] Silero VAD model loaded successfully");
+        return true;
+      } catch {
+        logger.log("vad_model_fallback");
+        // vadReady stays false — recorder falls back to RMS threshold
+        return false;
+      } finally {
+        loadingRef.current = false;
+        loadPromiseRef.current = null;
+      }
+    })();
+    loadPromiseRef.current = loadPromise;
+    return loadPromise;
   }, []);
 
   /**
@@ -124,11 +121,12 @@ export default function useVAD() {
   /**
    * Start VAD session. Loads the model lazily on first call.
    * @param {function(Float32Array, number): void} [onFrame] - optional callback per 512-sample frame
+   * @returns {Promise<boolean>} whether the VAD session is ready
    */
   const startVAD = useCallback(async (onFrame = null) => {
     callbackRef.current = onFrame;
     _initState();
-    await _loadModel();
+    return _loadModel();
   }, [_loadModel, _initState]);
 
   /**
@@ -141,7 +139,7 @@ export default function useVAD() {
 
   /**
    * Process a chunk of audio samples from the ScriptProcessorNode.
-   * Splits the buffer into 512-sample VAD frames, runs inference on each,
+   * Splits the buffer into 512-sample VAD frames, runs serialized inference on each,
    * and calls the registered onFrame callback if provided.
    *
    * Returns the average speech probability across all frames in this chunk,
@@ -150,22 +148,29 @@ export default function useVAD() {
   const processAudioChunk = useCallback(async (inputSamples) => {
     if (!sessionRef.current || !stateRef.current) return null;
 
-    let totalProb = 0;
-    let frameCount = 0;
+    const runChunk = async () => {
+      if (!sessionRef.current || !stateRef.current) return null;
+      let totalProb = 0;
+      let frameCount = 0;
 
-    for (let offset = 0; offset + VAD_FRAME_SAMPLES <= inputSamples.length; offset += VAD_FRAME_SAMPLES) {
-      const frame = inputSamples.subarray(offset, offset + VAD_FRAME_SAMPLES);
-      const prob = await _infer(frame);
-      if (prob !== null) {
-        if (typeof callbackRef.current === "function") {
-          callbackRef.current(frame, prob);
+      for (let offset = 0; offset + VAD_FRAME_SAMPLES <= inputSamples.length; offset += VAD_FRAME_SAMPLES) {
+        const frame = inputSamples.subarray(offset, offset + VAD_FRAME_SAMPLES);
+        const prob = await _infer(frame);
+        if (prob !== null) {
+          if (typeof callbackRef.current === "function") {
+            callbackRef.current(frame, prob);
+          }
+          totalProb += prob;
+          frameCount++;
         }
-        totalProb += prob;
-        frameCount++;
       }
-    }
 
-    return frameCount > 0 ? totalProb / frameCount : null;
+      return frameCount > 0 ? totalProb / frameCount : null;
+    };
+
+    const next = inferChainRef.current.then(runChunk, runChunk);
+    inferChainRef.current = next.then(() => {}, () => {});
+    return next;
   }, [_infer]);
 
   return { vadReady, startVAD, stopVAD, processAudioChunk };

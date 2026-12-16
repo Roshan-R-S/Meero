@@ -1,7 +1,7 @@
+import subprocess
 from unittest.mock import MagicMock, patch
 
 import app_launcher
-import subprocess
 
 
 def test_launch_allowlist_fails_closed_in_local_desktop_mode(monkeypatch):

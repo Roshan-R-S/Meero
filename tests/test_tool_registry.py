@@ -1,9 +1,17 @@
 """Unit tests for tool registry, tool specs, and JSON extraction."""
 
 from unittest.mock import MagicMock
+
 from core.action_result import ActionStatus
+from core.actions import Actions
 from core.prompt_templates import extract_tool_calls
-from core.tool_registry import TOOL_SPECS, execute_tool, format_tools_for_prompt
+from core.response_collector import ResponseCollector
+from core.tool_registry import (
+    TOOL_SPECS,
+    allowed_model_tool_names,
+    execute_tool,
+    format_tools_for_prompt,
+)
 
 
 def test_tool_specs_defined():
@@ -22,6 +30,17 @@ def test_format_tools_for_prompt():
     assert "Available tools:" in prompt_str
     assert "open_app" in prompt_str
     assert "set_volume" in prompt_str
+
+
+def test_prompt_tool_list_is_limited_by_current_command():
+    actions = Actions(ResponseCollector())
+    allowed = allowed_model_tool_names("open calculator", actions)
+    prompt = format_tools_for_prompt(allowed)
+
+    assert allowed == ("open_app",)
+    assert "open_app" in prompt
+    assert "close_app" not in prompt
+    assert allowed_model_tool_names("Explain how to open a file in Python", actions) == ()
 
 
 def test_extract_tool_calls_bare_json():
@@ -112,3 +131,23 @@ def test_model_generated_close_app_never_reaches_handler(monkeypatch):
     assert result.status == ActionStatus.DENIED
     assert result.detail == "model_confirmation_required"
     actions.close_app.assert_not_called()
+
+
+def test_execute_tool_enforces_browser_navigation_capability(monkeypatch):
+    monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", False)
+    monkeypatch.setattr("config.WEB_SAFE_MODE", True)
+    actions = MagicMock()
+
+    result = execute_tool("open_website", {"site": "github"}, actions, client_is_local=True)
+
+    assert result.status == ActionStatus.DENIED
+    assert result.detail == "browser_host_open_disabled"
+    actions.open_website.assert_not_called()
+
+    monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", True)
+    monkeypatch.setattr("config.WEB_SAFE_MODE", False)
+    remote = execute_tool("open_website", {"site": "github"}, actions, client_is_local=False)
+
+    assert remote.status == ActionStatus.DENIED
+    assert remote.detail == "local_request_required"
+    actions.open_website.assert_not_called()

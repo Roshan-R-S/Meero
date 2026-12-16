@@ -1,8 +1,8 @@
 import pytest
-
-import config
-import backend.app as app_module
 from fastapi.testclient import TestClient
+
+import backend.app as app_module
+import config
 
 
 def make_client(monkeypatch):

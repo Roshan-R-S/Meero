@@ -1,8 +1,10 @@
 """Unit tests for Actions class methods using ResponseCollector."""
 
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
-from core.action_result import ActionResult, ActionStatus, FALLBACK_RESULT
+
+from core.action_result import FALLBACK_RESULT, ActionResult, ActionStatus
 from core.actions import Actions
 from core.response_collector import ResponseCollector
 
@@ -18,10 +20,7 @@ class TestCalDay:
     def test_returns_weekday_name(self, actions):
         act, _ = actions
         day = act.cal_day()
-        assert day in [
-            "Monday", "Tuesday", "Wednesday", "Thursday",
-            "Friday", "Saturday", "Sunday"
-        ]
+        assert day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
 class TestWishMe:
@@ -267,6 +266,7 @@ class TestReminderCommand:
     def test_schedule_reminder(self, actions, tmp_path, monkeypatch):
         act, engine = actions
         from core.reminder_service import ReminderService
+
         test_srv = ReminderService(db_path=tmp_path / "test_rem.db")
         monkeypatch.setattr("core.reminder_service.get_reminder_service", lambda: test_srv)
 
@@ -278,6 +278,7 @@ class TestReminderCommand:
     def test_cancel_reminder(self, actions, tmp_path, monkeypatch):
         act, engine = actions
         from core.reminder_service import ReminderService
+
         test_srv = ReminderService(db_path=tmp_path / "test_rem.db")
         test_srv.schedule("drink water", 600)
         monkeypatch.setattr("core.reminder_service.get_reminder_service", lambda: test_srv)
@@ -307,7 +308,9 @@ class TestWindowManagement:
 
 
 class TestFolderShortcuts:
-    @patch("core.window_manager.open_folder_shortcut", return_value=(True, "Opening Downloads folder."))
+    @patch(
+        "core.window_manager.open_folder_shortcut", return_value=(True, "Opening Downloads folder.")
+    )
     def test_open_downloads(self, mock_open_folder, actions):
         act, engine = actions
         act.process_command("open downloads")
@@ -334,3 +337,38 @@ class TestQuickSystem:
         assert "recycle bin emptied" in response
         mock_empty.assert_called_once()
 
+
+class TestActionFixes:
+    def test_system_condition_battery_76_to_79_is_not_critical(self, actions):
+        act, engine = actions
+        with (
+            patch("core.actions.psutil.cpu_percent", return_value=12.0),
+            patch(
+                "core.actions.psutil.sensors_battery",
+                return_value=MagicMock(percent=77),
+            ),
+        ):
+            act.system_condition()
+        response = engine.get_response().lower()
+        assert "connect to a charger soon" in response
+        assert "critical battery" not in response
+
+    def test_requires_confirmation_uses_word_boundaries(self, actions):
+        act, _ = actions
+        assert act._requires_confirmation("apply preset audio profile") is False
+        assert act._requires_confirmation("delete all files") is True
+
+    def test_search_wikipedia_strips_for_preposition(self, actions):
+        act, _ = actions
+        with patch("core.actions.wikipedia.summary", return_value="Python summary.") as mock_sum:
+            act.search_wikipedia("search wikipedia for python")
+        mock_sum.assert_called_once_with("python", sentences=2)
+
+    @patch(
+        "core.window_manager.open_folder_shortcut",
+        return_value=(False, "Could not find folder 'x'."),
+    )
+    def test_folder_shortcut_failure_returns_failed_status(self, _mock_folder, actions):
+        act, _ = actions
+        result = act.handle_folder_shortcut("open downloads")
+        assert result.status == ActionStatus.FAILED

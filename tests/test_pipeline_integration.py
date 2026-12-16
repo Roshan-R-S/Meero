@@ -1,7 +1,8 @@
 """Tests for the 3-tier command pipeline: deterministic → neural → LLM fallback."""
 
-import pytest
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 from backend.orchestrator.ai_orchestrator import AIOrchestrator
 

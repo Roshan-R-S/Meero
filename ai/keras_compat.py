@@ -45,9 +45,7 @@ def load_model_compat(model_path):
     except TypeError as exc:
         if "quantization_config" not in str(exc):
             raise
-        logger.warning(
-            "Retrying Keras model load after applying legacy quantization_config patch"
-        )
+        logger.warning("Retrying Keras model load after applying legacy quantization_config patch")
         _patch_quantization_config_layers()
         return load_model(model_path)
 

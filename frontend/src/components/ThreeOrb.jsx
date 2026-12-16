@@ -1,26 +1,10 @@
 import { MeshDistortMaterial, Sphere } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
 import useMousePosition from "../hooks/useMousePosition";
+import { usePrefersReducedMotion } from "../hooks/useReducedMotion";
 import { useTheme } from "../hooks/useTheme";
-
-const usePrefersReducedMotion = () => {
-  const [reduced, setReduced] = useState(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return false;
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const listener = (e) => setReduced(e.matches);
-    mediaQuery.addEventListener("change", listener);
-    return () => mediaQuery.removeEventListener("change", listener);
-  }, []);
-
-  return reduced;
-};
 
 /**
  * AnimatedCore — the central distorted sphere.

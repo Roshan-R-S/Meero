@@ -22,58 +22,71 @@ describe("api config", () => {
 
     const { API_URL } = await import("./api");
 
-    expect(API_URL).toBe("http://localhost:8000");
+    expect(API_URL).toBe("http://127.0.0.1:8000");
   });
 
   test("sends API key header when configured", async () => {
     const post = vi.fn().mockResolvedValue({ data: { response: "ok" } });
+    const create = vi.fn().mockReturnValue({ post });
     vi.stubEnv("VITE_MEERO_API_KEY", "secret-key");
     vi.doMock("axios", () => ({
-      default: { post },
+      default: { create },
     }));
 
     const { sendCommand } = await import("./api");
     await sendCommand("hello");
 
     expect(post).toHaveBeenCalledWith(
-      "http://localhost:8000/command",
+      "/command",
       expect.objectContaining({
         command: "hello",
         mode: "voice",
         approval_token: null,
       }),
-      { headers: { "x-meero-api-key": "secret-key" } },
+      { timeout: 45000, signal: undefined },
     );
+    expect(create).toHaveBeenCalledWith({
+      baseURL: "http://127.0.0.1:8000",
+      headers: { "x-meero-api-key": "secret-key" },
+      withCredentials: true,
+    });
   });
 
   test("omits API key header when not configured", async () => {
     const post = vi.fn().mockResolvedValue({ data: { response: "ok" } });
+    const create = vi.fn().mockReturnValue({ post });
     vi.stubEnv("VITE_MEERO_API_KEY", "");
     vi.doMock("axios", () => ({
-      default: { post },
+      default: { create },
     }));
 
     const { sendCommand } = await import("./api");
     await sendCommand("hello");
 
     expect(post).toHaveBeenCalledWith(
-      "http://localhost:8000/command",
+      "/command",
       expect.objectContaining({
         command: "hello",
         mode: "voice",
         approval_token: null,
       }),
-      { headers: {} },
+      { timeout: 45000, signal: undefined },
     );
+    expect(create).toHaveBeenCalledWith({
+      baseURL: "http://127.0.0.1:8000",
+      headers: {},
+      withCredentials: true,
+    });
   });
 
   test("sends local voice audio and options as protected multipart form data", async () => {
     const post = vi.fn().mockResolvedValue({
       data: { response: "ok", audio_base64: null },
     });
+    const create = vi.fn().mockReturnValue({ post });
     vi.stubEnv("VITE_MEERO_API_KEY", "voice-key");
     vi.doMock("axios", () => ({
-      default: { post },
+      default: { create },
     }));
 
     const { sendVoiceCommand } = await import("./api");
@@ -84,7 +97,7 @@ describe("api config", () => {
     });
 
     const [url, form, options] = post.mock.calls[0];
-    expect(url).toBe("http://localhost:8000/voice-command");
+    expect(url).toBe("/voice-command");
     expect(form).toBeInstanceOf(FormData);
     expect(form.get("audio")).toBeInstanceOf(File);
     expect(form.get("audio").name).toBe("command.wav");
@@ -92,24 +105,30 @@ describe("api config", () => {
     expect(form.get("approval_token")).toBe("opaque-token");
     expect(form.get("command_id")).toBeTruthy();
     expect(form.get("session_id")).toBeTruthy();
-    expect(options).toEqual({ headers: { "x-meero-api-key": "voice-key" } });
+    expect(options).toEqual({ timeout: 120000 });
+    expect(create).toHaveBeenCalledWith({
+      baseURL: "http://127.0.0.1:8000",
+      headers: { "x-meero-api-key": "voice-key" },
+      withCredentials: true,
+    });
   });
 
   test("prefers debug health when available", async () => {
     const get = vi.fn().mockResolvedValue({
       data: { status: "ok", web_safe_mode: true },
     });
+    const create = vi.fn().mockReturnValue({ get });
     vi.stubEnv("VITE_MEERO_API_KEY", "secret-key");
     vi.doMock("axios", () => ({
-      default: { get },
+      default: { create },
     }));
 
     const { getHealth } = await import("./api");
     const result = await getHealth();
 
     expect(get).toHaveBeenCalledWith(
-      "http://localhost:8000/debug/health",
-      { headers: { "x-meero-api-key": "secret-key" } },
+      "/debug/health",
+      { timeout: 3000 },
     );
     expect(result).toEqual({ status: "ok", web_safe_mode: true, detailed: true });
   });
@@ -119,19 +138,66 @@ describe("api config", () => {
       .fn()
       .mockRejectedValueOnce(new Error("unauthorized"))
       .mockResolvedValueOnce({ data: { status: "ok" } });
+    const create = vi.fn().mockReturnValue({ get });
     vi.doMock("axios", () => ({
-      default: { get },
+      default: { create },
     }));
 
-    const { AUTH_VALUE, getHealth } = await import("./api");
+    const { getHealth } = await import("./api");
     const result = await getHealth();
 
     expect(get).toHaveBeenNthCalledWith(
       1,
-      "http://localhost:8000/debug/health",
-      { headers: AUTH_VALUE ? { "x-meero-api-key": AUTH_VALUE } : {} }
+      "/debug/health",
+      { timeout: 3000 }
     );
-    expect(get).toHaveBeenNthCalledWith(2, "http://localhost:8000/health");
+    expect(get).toHaveBeenNthCalledWith(2, "/health", { timeout: 3000 });
     expect(result).toEqual({ status: "ok", detailed: false });
+  });
+
+  test("keeps the server online for HTTP validation errors", async () => {
+    const post = vi.fn().mockRejectedValue({
+      response: { status: 422, data: { detail: "invalid command", code: "invalid_command" } },
+    });
+    vi.doMock("axios", () => ({ default: { create: () => ({ post }) } }));
+    const reachable = vi.fn();
+    window.addEventListener("meero:server-reachable", (event) => reachable(event.detail.reachable), { once: true });
+
+    const { sendCommand } = await import("./api");
+    await expect(sendCommand("hello")).rejects.toMatchObject({
+      status: 422,
+      code: "invalid_command",
+      reachable: true,
+      retryable: false,
+    });
+    expect(reachable).toHaveBeenCalledWith(true);
+  });
+
+  test("marks transport failures offline", async () => {
+    const post = vi.fn().mockRejectedValue({ code: "ERR_NETWORK", message: "Network Error" });
+    vi.doMock("axios", () => ({ default: { create: () => ({ post }) } }));
+    const reachable = vi.fn();
+    window.addEventListener("meero:server-reachable", (event) => reachable(event.detail.reachable), { once: true });
+
+    const { sendCommand } = await import("./api");
+    await expect(sendCommand("hello")).rejects.toMatchObject({
+      code: "offline",
+      reachable: false,
+      retryable: true,
+    });
+    expect(reachable).toHaveBeenCalledWith(false);
+  });
+
+  test("exportMemory and clearMemory include active session_id", async () => {
+    const get = vi.fn().mockResolvedValue({ data: [] });
+    const del = vi.fn().mockResolvedValue({ data: { status: "memory_cleared" } });
+    vi.doMock("axios", () => ({ default: { create: () => ({ get, delete: del }) } }));
+
+    const { exportMemory, clearMemory } = await import("./api");
+    await exportMemory({ sessionId: "sess-123" });
+    await clearMemory({ sessionId: "sess-123" });
+
+    expect(get).toHaveBeenCalledWith("/memory", expect.objectContaining({ params: { session_id: "sess-123" } }));
+    expect(del).toHaveBeenCalledWith("/memory", expect.objectContaining({ params: { session_id: "sess-123" } }));
   });
 });

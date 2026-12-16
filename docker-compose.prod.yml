@@ -7,7 +7,7 @@ services:
       - path: .env
         required: false
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./data:/app/data
       - ./models:/app/models:ro
@@ -18,13 +18,23 @@ services:
       - LOCAL_DESKTOP_MODE=false
       - WEB_SAFE_MODE=true
       - RATE_LIMIT_COOLDOWN=1.0
-      - REQUIRE_API_KEY=true
+      - AUTH_MODE=session
+      - AUTH_PASSWORD_HASH=${AUTH_PASSWORD_HASH}
+      - AUTH_COOKIE_SECURE=true
+      - PUBLIC_URL=${PUBLIC_URL:-https://your-domain.com}
+      - REQUIRE_API_KEY=false
       - PROTECT_METRICS=true
       - RATE_LIMIT_FAIL_OPEN=false
-      - MEERO_API_KEY=${MEERO_API_KEY}
       - AUDIT_LOG_COMMAND_TEXT=false
+      - USE_NEURAL_NET=false
       - VOICE_TTS_TIMEOUT_SECONDS=${VOICE_TTS_TIMEOUT_SECONDS:-10}
       - DESKTOP_SUBPROCESS_TIMEOUT_SECONDS=${DESKTOP_SUBPROCESS_TIMEOUT_SECONDS:-5}
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       redis:
         condition: service_healthy
@@ -47,15 +57,28 @@ services:
       dockerfile: Dockerfile.prod
       args:
         VITE_API_URL: ${VITE_API_URL:-https://your-domain.com}
-        VITE_MEERO_API_KEY: ${VITE_MEERO_API_KEY:-}
     ports:
-      - "80:80"
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /var/cache/nginx:size=32m
+      - /var/run:size=8m
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
 
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

@@ -101,21 +101,31 @@ def download_xtts() -> None:
     """Download and cache the official XTTS v2 model weights."""
     try:
         from TTS.api import TTS
+
         print("Downloading and initializing Coqui XTTS v2 model...")
         TTS("tts_models/multilingual/multi-dataset/xtts_v2", gpu=False)
         print("XTTS v2 model initialized and verified successfully.")
     except ImportError:
-        print("Coqui TTS is not installed in this environment. Run: pip install -r requirements-voice.txt", file=sys.stderr)
+        print(
+            "Coqui TTS is not installed in this environment. Run: pip install -r requirements-voice.txt",
+            file=sys.stderr,
+        )
         raise
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--model", choices=["silero-vad", "xtts"], help="Named model shortcut to download")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--model", choices=["silero-vad", "xtts"], help="Named model shortcut to download"
+    )
     parser.add_argument("--url", help="Direct download URL (use with --dest and --sha256)")
     parser.add_argument("--dest", type=Path, help="Destination path for the downloaded file")
     parser.add_argument("--sha256", help="Expected SHA-256 checksum of the downloaded file")
-    parser.add_argument("--extract-zip", action="store_true", help="Extract a zip archive after download")
+    parser.add_argument(
+        "--extract-zip", action="store_true", help="Extract a zip archive after download"
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -128,7 +138,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             parser.print_help()
             print("\nAvailable named models:")
-            print("  silero-vad  Silero VAD ONNX model for browser-side auto end-of-speech detection")
+            print(
+                "  silero-vad  Silero VAD ONNX model for browser-side auto end-of-speech detection"
+            )
             print("  xtts        Coqui XTTS v2 multilingual voice cloning model")
             return 1
         return 0

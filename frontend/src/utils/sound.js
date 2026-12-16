@@ -4,18 +4,22 @@
 let audioCtx = null;
 
 const getAudioCtx = () => {
+  const Ctx = typeof window !== "undefined" ? (window.AudioContext || window.webkitAudioContext) : null;
+  if (!Ctx) return null;
   if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx = new Ctx();
   }
   // Resume if suspended (browsers suspend until user gesture)
   if (audioCtx.state === "suspended") {
-    audioCtx.resume();
+    void audioCtx.resume?.().catch?.(() => {});
   }
   return audioCtx;
 };
 
 const playTone = (freq, type, duration, delay = 0) => {
+  try {
     const ctx = getAudioCtx();
+    if (!ctx?.createOscillator || !ctx?.createGain) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
@@ -30,10 +34,15 @@ const playTone = (freq, type, duration, delay = 0) => {
 
     osc.start(ctx.currentTime + delay);
     osc.stop(ctx.currentTime + delay + duration);
+  } catch {
+    // Web Audio feedback is best-effort.
+  }
 };
 
 export const playStartup = () => {
+  try {
     const ctx = getAudioCtx();
+    if (!ctx?.createOscillator || !ctx?.createGain) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
@@ -49,6 +58,9 @@ export const playStartup = () => {
 
     osc.start();
     osc.stop(ctx.currentTime + 1.5);
+  } catch {
+    // Web Audio feedback is best-effort.
+  }
 };
 
 export const playListeningStart = () => {
@@ -78,53 +90,65 @@ export const playSuccess = () => {
 };
 
 export const playConfirmationRequired = () => {
-  const ctx = getAudioCtx();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  [440, 554.37].forEach((freq, i) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(freq, now + i * 0.1);
-    gain.gain.setValueAtTime(0.1, now + i * 0.1);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.15);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now + i * 0.1);
-    osc.stop(now + i * 0.1 + 0.15);
-  });
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx?.createOscillator || !ctx?.createGain) return;
+    const now = ctx.currentTime;
+    [440, 554.37].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now + i * 0.1);
+      gain.gain.setValueAtTime(0.1, now + i * 0.1);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.15);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.1);
+      osc.stop(now + i * 0.1 + 0.15);
+    });
+  } catch {
+    // Web Audio feedback is best-effort.
+  }
 };
 
 export const playError = () => {
-  const ctx = getAudioCtx();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sawtooth";
-  osc.frequency.setValueAtTime(150, now);
-  osc.frequency.exponentialRampToValueAtTime(80, now + 0.2);
-  gain.gain.setValueAtTime(0.12, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.25);
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx?.createOscillator || !ctx?.createGain) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(80, now + 0.2);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  } catch {
+    // Web Audio feedback is best-effort.
+  }
 };
 
 export const playWakeWordDetected = () => {
-  const ctx = getAudioCtx();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(880, now);
-  osc.frequency.exponentialRampToValueAtTime(1320, now + 0.08);
-  gain.gain.setValueAtTime(0.08, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.15);
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx?.createOscillator || !ctx?.createGain) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.08);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  } catch {
+    // Web Audio feedback is best-effort.
+  }
 };

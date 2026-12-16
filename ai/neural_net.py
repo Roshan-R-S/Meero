@@ -4,6 +4,7 @@ import pickle
 import random
 
 import numpy as np
+
 import config
 from ai.keras_compat import load_model_compat, pad_sequences
 
@@ -70,7 +71,7 @@ class NeuralNet:
             padded_sequences = pad_sequences(
                 self.tokenizer.texts_to_sequences([query]),
                 maxlen=config.NEURAL_NET_MAXLEN,
-                truncating='post'
+                truncating="post",
             )
         except Exception:
             return None, 0.0, None
@@ -88,8 +89,8 @@ class NeuralNet:
         except Exception:
             return None, max_prob, None
 
-        for item in self.intents_data.get('intents', []):
-            if item.get('tag') == tag:
-                return random.choice(item.get('responses') or [None]), max_prob, tag
+        for item in self.intents_data.get("intents", []):
+            if item.get("tag") == tag:
+                return random.choice(item.get("responses") or [None]), max_prob, tag
 
         return None, max_prob, tag

@@ -194,8 +194,8 @@ export default function useVoicePipeline({ onResult, approvalToken, setState, on
     audioQueueRef.current = queue;
 
     if (typeof streamVoiceCommand === "function") {
+      let streamHandled = false;
       try {
-        let streamHandled = false;
         let currentTranscript = "";
         await streamVoiceCommand(
           audio,
@@ -215,6 +215,7 @@ export default function useVoicePipeline({ onResult, approvalToken, setState, on
                 sentiment: event.sentiment,
                 command_id: event.command_id || commandId,
                 approval_token: event.approval_token,
+                suggested_action: event.suggested_action || null,
                 metadata: event.metadata || {},
                 streaming: true,
               };
@@ -232,7 +233,7 @@ export default function useVoicePipeline({ onResult, approvalToken, setState, on
         );
         if (streamHandled || controller.signal.aborted) return;
       } catch (voiceError) {
-        if (controller.signal.aborted || voiceError?.name === "AbortError") return;
+        if (streamHandled || controller.signal.aborted || voiceError?.name === "AbortError") return;
         logger.error("voice_stream_connection_failed");
       }
     }
@@ -263,7 +264,8 @@ export default function useVoicePipeline({ onResult, approvalToken, setState, on
       if (recorder.recording) return;
       await cancelTurn({ cancelRecording: false });
       setState?.("listening");
-      await startVAD();
+      const startResult = await startVAD();
+      const isVadReady = Boolean(startResult ?? vadReady);
       await recorder.startRecording({
         onStop: async (audio) => {
           setProcessing(true);
@@ -273,7 +275,7 @@ export default function useVoicePipeline({ onResult, approvalToken, setState, on
             setProcessing(false);
           }
         },
-        processAudioChunk: vadReady ? processAudioChunk : undefined,
+        processAudioChunk: isVadReady ? processAudioChunk : undefined,
       });
     } catch (voiceError) {
       setError(voiceError?.message || "Local voice processing failed.");

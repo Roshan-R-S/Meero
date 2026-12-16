@@ -9,7 +9,7 @@ _WHITESPACE_RE = re.compile(r"\s+")
 
 
 CONFIRM_WORDS = frozenset(["yes", "y", "yeah", "yep", "ok", "okay", "confirm", "proceed", "do it"])
-CANCEL_WORDS = frozenset(["no", "n", "nope", "cancel", "stop", "don't", "do not"])
+CANCEL_WORDS = frozenset(["no", "n", "nope", "cancel", "stop", "don t", "don't", "do not"])
 
 
 def normalize_text(text: str) -> str:

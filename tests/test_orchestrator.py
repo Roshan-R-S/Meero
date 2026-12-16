@@ -168,16 +168,16 @@ class ToolCallingLLM:
         return self.response_text
 
 
-def test_orchestrator_executes_llm_tool_calls(monkeypatch):
+def test_orchestrator_denies_llm_tool_not_requested_by_current_command(monkeypatch):
     monkeypatch.setattr("config.USE_NEURAL_NET", False)
     monkeypatch.setattr("config.USE_LLM", True)
 
     llm = ToolCallingLLM('{"tool_calls": [{"tool": "tell_joke", "args": {}}]}')
     outcome = execute_command("unhandled query requiring tool execution", llm=llm)
 
-    assert outcome.action_status == "succeeded"
+    assert outcome.action_status == "denied"
     assert outcome.metadata["engine"] == "local_llm_tool_call"
     assert "tell_joke" in outcome.metadata["tool_calls"]
+    assert outcome.metadata["fallback_reason"] == "tool_not_requested_by_user"
     stages = [step["stage"] for step in outcome.metadata["decision_trace"]]
     assert "local_llm_tool_call" in stages
-

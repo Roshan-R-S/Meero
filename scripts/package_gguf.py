@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Convert and quantize a model into GGUF artifacts using llama.cpp tools."""
+
 from __future__ import annotations
 
 import argparse
@@ -72,7 +73,9 @@ def find_llama_tool(
     raise RuntimeError(f"Could not find llama.cpp tool; tried: {', '.join(names)}")
 
 
-def convert_to_gguf(input_path: Path, out_dir: Path, model_name: str, args: argparse.Namespace) -> Path:
+def convert_to_gguf(
+    input_path: Path, out_dir: Path, model_name: str, args: argparse.Namespace
+) -> Path:
     if input_path.suffix.lower() == ".gguf":
         target = out_dir / f"{model_name}.f16.gguf"
         if input_path.resolve() != target.resolve() and not args.dry_run:
@@ -101,7 +104,9 @@ def convert_to_gguf(input_path: Path, out_dir: Path, model_name: str, args: argp
     return output
 
 
-def quantize_gguf(base_gguf: Path, out_dir: Path, model_name: str, args: argparse.Namespace) -> list[Path]:
+def quantize_gguf(
+    base_gguf: Path, out_dir: Path, model_name: str, args: argparse.Namespace
+) -> list[Path]:
     quantize = find_llama_tool(
         args.llama_cpp_dir,
         args.quantize_bin,
@@ -148,16 +153,26 @@ def write_manifest(paths: list[Path], out_dir: Path, model_name: str, dry_run: b
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", required=True, type=Path, help="HF model directory or source GGUF file")
-    parser.add_argument("--out-dir", type=Path, default=Path(os.environ.get("GGUF_OUT_DIR", DEFAULT_OUT_DIR)))
+    parser.add_argument(
+        "--input", required=True, type=Path, help="HF model directory or source GGUF file"
+    )
+    parser.add_argument(
+        "--out-dir", type=Path, default=Path(os.environ.get("GGUF_OUT_DIR", DEFAULT_OUT_DIR))
+    )
     parser.add_argument("--model-name", default=None)
-    parser.add_argument("--quantization", action="append", default=[], help="GGUF quantization, repeatable")
+    parser.add_argument(
+        "--quantization", action="append", default=[], help="GGUF quantization, repeatable"
+    )
     parser.add_argument("--outtype", default="f16", choices=["f16", "f32", "q8_0"])
     llama_cpp_env = os.environ.get("LLAMA_CPP_DIR")
-    parser.add_argument("--llama-cpp-dir", type=Path, default=Path(llama_cpp_env) if llama_cpp_env else None)
+    parser.add_argument(
+        "--llama-cpp-dir", type=Path, default=Path(llama_cpp_env) if llama_cpp_env else None
+    )
     parser.add_argument("--convert-script", default=os.environ.get("LLAMA_CPP_CONVERT"))
     parser.add_argument("--quantize-bin", default=os.environ.get("LLAMA_CPP_QUANTIZE"))
-    parser.add_argument("--keep-f16", action="store_true", help="Include the intermediate f16 GGUF in the manifest")
+    parser.add_argument(
+        "--keep-f16", action="store_true", help="Include the intermediate f16 GGUF in the manifest"
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 

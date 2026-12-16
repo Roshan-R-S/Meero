@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import threading
 import time
+from dataclasses import dataclass
 
 from backend.schemas import CommandOutcome
 
@@ -37,15 +37,22 @@ class CommandRegistry:
                 return CommandOutcome(
                     response="That command is already running.",
                     action_status="in_progress",
-                    metadata={"engine": "command_registry", "fallback_reason": "duplicate_in_flight"},
+                    metadata={
+                        "engine": "command_registry",
+                        "fallback_reason": "duplicate_in_flight",
+                    },
                 )
             if len(self._running) + len(self._completed) >= self.max_entries:
-                return CommandOutcome(
-                    response="The command queue is full. Please try again shortly.",
-                    action_status="failed",
-                    sentiment="negative",
-                    metadata={"engine": "command_registry", "fallback_reason": "registry_full"},
-                )
+                if self._completed:
+                    oldest_key = next(iter(self._completed))
+                    del self._completed[oldest_key]
+                else:
+                    return CommandOutcome(
+                        response="The command queue is full. Please try again shortly.",
+                        action_status="failed",
+                        sentiment="negative",
+                        metadata={"engine": "command_registry", "fallback_reason": "registry_full"},
+                    )
             self._running.add(key)
         return None
 

@@ -179,5 +179,20 @@ describe("useVAD", () => {
 
     expect(avgProb).toBeCloseTo(0.88, 2);
   });
+
+  test("startVAD resolves true on first load so first turn can attach VAD immediately", async () => {
+    const session = makeSession();
+    mocks.InferenceSession.create.mockResolvedValue(session);
+
+    const { result } = renderHook(() => useVAD());
+
+    let ready;
+    await act(async () => {
+      ready = await result.current.startVAD();
+    });
+
+    expect(ready).toBe(true);
+    expect(result.current.vadReady).toBe(true);
+  });
 });
 

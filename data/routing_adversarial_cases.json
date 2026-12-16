@@ -1,0 +1,16 @@
+{
+  "cases": [
+    {"query": "How do I run a Python script?", "expected_intent": "fallback"},
+    {"query": "Explain how to open a file in Python.", "expected_intent": "fallback"},
+    {"query": "What happens when I close a database connection?", "expected_intent": "fallback"},
+    {"query": "Why does the program stop running?", "expected_intent": "fallback"},
+    {"query": "How do I start a business?", "expected_intent": "fallback"},
+    {"query": "Explain open source software.", "expected_intent": "fallback"},
+    {"query": "x", "expected_intent": "fallback"},
+    {"query": "The GitHub repository explains the design", "expected_intent": "fallback"},
+    {"query": "A calculator application can evaluate expressions", "expected_intent": "fallback"},
+    {"query": "visit github", "expected_intent": "open_website"},
+    {"query": "open calculator", "expected_intent": "open_app"},
+    {"query": "close calculator", "expected_intent": "close_app"}
+  ]
+}

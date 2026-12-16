@@ -2,7 +2,6 @@
 
 from .response_collector import ResponseCollector
 
-
 MockSpeechEngine = ResponseCollector
 
 __all__ = ["MockSpeechEngine"]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 ASR_CORRECTIONS = {
     "visual studio coat": "visual studio code",
     "cal cue later": "calculator",
@@ -10,9 +12,14 @@ ASR_CORRECTIONS = {
     "screen shot": "screenshot",
 }
 
+_ASR_PATTERNS = tuple(
+    (re.compile(r"(?<!\w)" + re.escape(heard) + r"(?!\w)"), intended)
+    for heard, intended in ASR_CORRECTIONS.items()
+)
+
 
 def apply_asr_corrections(text: str) -> str:
     corrected = text
-    for heard, intended in ASR_CORRECTIONS.items():
-        corrected = corrected.replace(heard, intended)
+    for pattern, intended in _ASR_PATTERNS:
+        corrected = pattern.sub(intended, corrected)
     return corrected

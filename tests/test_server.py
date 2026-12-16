@@ -1,15 +1,15 @@
 """API tests for the FastAPI backend using TestClient."""
 
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
 
 
 @pytest.fixture
 def client():
     """Create a TestClient, mocking heavy dependencies."""
-    with patch("backend.app.NeuralNet") as mock_nn, \
-         patch("backend.app.LLMEngine") as mock_llm:
+    with patch("backend.app.NeuralNet") as mock_nn, patch("backend.app.LLMEngine") as mock_llm:
         # Mock NeuralNet
         mock_brain = MagicMock()
         mock_brain.predict.return_value = None  # Default: fallback to LLM
@@ -21,9 +21,10 @@ def client():
         mock_llm.return_value = mock_llm_instance
 
         # Import AFTER mocks are in place
-        from backend.app import app
         # Reset rate limiter for each test
         import backend.app as server
+        from backend.app import app
+
         server.CLIENT_COMMAND_TIMES.clear()
         server.CONVERSATION_HISTORY.clear()
         server._command_registry._completed.clear()
@@ -246,16 +247,19 @@ class TestCommandEndpoint:
 class TestSentiment:
     def test_analyze_sentiment_positive(self):
         from backend.app import analyze_sentiment
+
         result = analyze_sentiment("Great job, everything is working perfectly!")
         assert result == "positive"
 
     def test_analyze_sentiment_negative(self):
         from backend.app import analyze_sentiment
+
         result = analyze_sentiment("This is terrible, nothing works at all.")
         assert result == "negative"
 
     def test_analyze_sentiment_neutral(self):
         from backend.app import analyze_sentiment
+
         result = analyze_sentiment("The time is 3:00 PM")
         assert result == "neutral"
 
@@ -264,6 +268,7 @@ class TestRateLimiting:
     def test_rate_limit_blocks_rapid_requests(self, client, monkeypatch):
         """Two commands within 1 second should trigger rate limiting."""
         import backend.app as server
+
         server.CLIENT_COMMAND_TIMES.clear()
         monkeypatch.setattr(server, "RATE_LIMIT_COOLDOWN", 60.0)
 
@@ -277,8 +282,8 @@ class TestRateLimiting:
         assert "rate_limited" in statuses
 
     def test_rate_limit_is_per_client(self, monkeypatch):
-        from backend.app import app
         import backend.app as server
+        from backend.app import app
 
         server.CLIENT_COMMAND_TIMES.clear()
         monkeypatch.setattr(server, "RATE_LIMIT_COOLDOWN", 60.0)
@@ -293,22 +298,22 @@ class TestRateLimiting:
         assert second.json()["action_status"] == "succeeded"
 
     def test_rate_limit_fail_open_false(self, monkeypatch):
-        from backend.app import app
         import backend.app as server
+        from backend.app import app
 
         server.CLIENT_COMMAND_TIMES.clear()
         monkeypatch.setattr(server.config, "RATE_LIMIT_FAIL_OPEN", False)
 
         async def failing_limiter(request):
             raise RuntimeError("Redis connection failed")
-            
-        monkeypatch.setattr(server.FastAPILimiter, "redis", True) # Mock initialized state
+
+        monkeypatch.setattr(server.FastAPILimiter, "redis", True)  # Mock initialized state
         monkeypatch.setattr(server, "_RATE_LIMITER_READY", True)
         monkeypatch.setattr(server.RateLimiter, "__call__", lambda self, req: failing_limiter(req))
 
         client = TestClient(app)
         response = client.post("/command", json={"command": "time"})
-        
+
         assert response.status_code == 503
         assert response.json().get("detail") == "Rate limiter unavailable"
 

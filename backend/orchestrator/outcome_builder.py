@@ -17,6 +17,7 @@ class OutcomeBuilder:
         *,
         sentiment: str = "neutral",
         pending_command: Optional[str] = None,
+        suggested_action: Optional[dict[str, str]] = None,
         metadata: Optional[dict] = None,
         trace: Optional[DecisionTrace] = None,
     ) -> CommandOutcome:
@@ -29,4 +30,5 @@ class OutcomeBuilder:
             sentiment=sentiment,
             pending_command=pending_command,
             metadata=result_metadata,
+            suggested_action=suggested_action,
         )

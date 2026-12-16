@@ -1,144 +1,59 @@
-# Meero Python 2.0
+# Meero
 
 [![CI](https://github.com/Roshan-R-S/Meero/actions/workflows/ci.yml/badge.svg)](https://github.com/Roshan-R-S/Meero/actions/workflows/ci.yml)
-[![GitLab CI](https://gitlab.com/nil-group2811337/Meero/badges/main/pipeline.svg)](https://gitlab.com/nil-group2811337/Meero/-/pipelines)
 [![Playwright E2E](https://github.com/Roshan-R-S/Meero/actions/workflows/playwright.yml/badge.svg)](https://github.com/Roshan-R-S/Meero/actions/workflows/playwright.yml)
 [![Model Evaluation](https://github.com/Roshan-R-S/Meero/actions/workflows/eval-on-main.yml/badge.svg)](https://github.com/Roshan-R-S/Meero/actions/workflows/eval-on-main.yml)
 
-**Meero** is a high-performance, local-first, privacy-focused voice desktop AI assistant. Built with a **FastAPI** backend and a cyberpunk **React + Vite** frontend, Meero delivers near-instant voice interactions with custom cloned voices, real-time live desktop controls, deterministic-first command routing (<2ms), neural intent classification, and offline GGUF LLM reasoning—without relying on any external cloud inference providers.
+Meero is a private, local-first voice desktop assistant. It uses a deterministic command pipeline first, then local neural and GGUF-backed fallbacks when needed. It does not require an external inference provider.
 
----
+The default configuration is safe for a browser or development environment: desktop automation, screen capture, browser workflows, and integrations are off until explicitly enabled on a trusted local machine.
 
-## 🌟 Key Features & Capabilities
+## What it includes
 
-### 🎙️ 1. Ultra-Low-Latency Local Voice Pipeline
-* **Coqui XTTS v2 Voice Cloning**: Expressive cloned female voice generated directly from local reference samples (`reference.wav`, `reference1.wav`).
-* **GPU Hardware Acceleration & Smart CPU Fallback**: Native **NVIDIA CUDA 12.1** support for RTX GPUs with intelligent auto-detection (`XTTS_USE_GPU=auto`). Automatically falls back to **Piper TTS** or **Windows SAPI** on CPU environments to prevent synthesis blocking.
-* **Speaker Latents Caching & Background Pre-Warming**: Pre-computes and caches speaker conditioning latents during server startup in a non-blocking worker thread, eliminating first-utterance lag.
-* **Streaming Audio Pipeline**: End-to-end NDJSON streaming (`/voice-command/stream`) with sentence-boundary chunking and parallel TTS synthesis, delivering fast time-to-first-audio (TTFA).
-* **Client-Side Silero VAD (Voice Activity Detection)**: WebAssembly-powered Silero VAD model in the browser for voice start/end detection with zero server roundtrips and graceful RMS fallback.
-* **Multi-Tiered TTS Failover**: Seamless automatic cascade from **XTTS v2** $\rightarrow$ **Piper TTS** $\rightarrow$ **Windows SAPI** $\rightarrow$ **Browser Web Speech API**.
+- Deterministic, local command routing for common assistant and desktop actions.
+- Local neural intent classification and optional local GGUF LLM fallback.
+- Voice turns with browser microphone input, optional Vosk wake-word/STT, streamed responses, cancellable TTS, and local TTS fallbacks.
+- Durable task plans, approved facts, local document retrieval, and bounded context assembly.
+- Consent-scoped local screen capture/OCR/accessibility snapshots, a hostname-allowlisted browser workflow, and local-only calendar/email drafts.
+- A React + Vite interface, FastAPI API, Windows desktop host, runtime backup/migration, release manifests, and capability checks.
 
-### ⚡ 2. Deterministic-First Command Engine (<2ms)
-* **Instant Action Routing**: Common queries bypass heavy neural models entirely, executing in under 2ms via optimized regex and token pattern matchers.
-* **Conversational Courtesies**: Deterministic handlers for greetings (*"hello"*, *"good morning"*), wellbeing (*"how are you"*, *"how's it going"*), gratitude (*"thank you"*, *"thanks"*), compliments (*"you're awesome"*, *"great job"*), identity (*"who are you"*), and farewells (*"see you later"*, *"good night"*).
-* **Voice Reminders & Scheduling**: Persistent SQLite-backed reminder scheduler with targeted cancellation by keyword (*"cancel my water reminder"*).
-* **Live Weather Integration**: Instant weather reports (*"what is the weather in Chennai?"*, temperature, humidity, wind speed, condition summaries) via OpenWeatherMap.
-* **Desktop Automation**: Launch and close desktop applications, manage window states, adjust master volume, mute/unmute, toggle media playback, capture screenshots, and perform web searches.
+## Requirements
 
-### 🧠 3. Hybrid 3-Tier AI Architecture
-```
-User Spoken / Text Input
-          │
-          ▼
-┌─────────────────────────────────┐
-│ Tier 1: Deterministic Router    │ ── Match ──► [Instant Response <2ms]
-│ (Regex & Token Pattern Specs)   │
-└─────────────────────────────────┘
-          │ (No Match)
-          ▼
-┌─────────────────────────────────┐
-│ Tier 2: Local Neural Net        │ ── High Conf ──► [Structured Action]
-│ (TensorFlow Intent Classifier)  │
-└─────────────────────────────────┘
-          │ (Low Conf / Fallback)
-          ▼
-┌─────────────────────────────────┐
-│ Tier 3: Local Offline LLM       │ ── Stream ──► [Synthesized Answer]
-│ (GPT4All / GGUF with Token Cap) │
-└─────────────────────────────────┘
-```
-* **Tier 1 — Deterministic Routing**: Pre-compiled regex patterns for zero-latency execution.
-* **Tier 2 — Neural Classifier**: Fast local TensorFlow model trained on canonical user intents (`data/intents.json`).
-* **Tier 3 — Local LLM Fallback**: Offline GGUF models (e.g. Llama-3.2-1B-Instruct) running via GPT4All with Windows memory-lock protections and voice-mode token caps (96 tokens for voice mode to ensure rapid conversational turnaround).
-* **SQLite Conversation Memory**: Thread-safe persistent conversational context with sliding window summarization.
+- Windows 10/11 recommended for desktop-assistant features
+- Python 3.10 or later (64-bit)
+- Node.js 20.19 or later and pnpm
+- Optional: local Vosk, Piper, XTTS, and GGUF model files for enhanced voice/LLM features
 
-### 💻 4. Modern Cyberpunk UI & Dual-Mode Voice UX
-* **Neon Cyberpunk Aesthetic**: High-contrast dark theme, animated neon visualizer rings, dynamic status chips, and custom cyan scrollbars.
-* **Dual-Mode Voice Recognition**:
-  * **Continuous Wake-Word Mode**: Hands-free listening for wake words (*"hey meero"*, *"hey miro"*, *"hey nero"*, *"hey mirror"*) with inline command execution.
-  * **Push-to-Talk Mode**: Dedicated interactive mic button with Silero VAD automated endpointing.
-* **Real-Time Latency Telemetry**: Live instrumentation showing time-to-first-audio, synthesis duration, STT processing time, and pipeline breakdown.
+## Run Meero in development
 
----
+Run these commands from the repository root in PowerShell. The backend and frontend run in separate terminals.
 
-## 🔒 Security & Safety Controls
-
-Meero is built on a **private-by-default, fail-closed** security model:
-
-| Setting | Default | Description | Recommended Usage |
-|---|---|---|---|
-| `WEB_SAFE_MODE` | `true` | Completely blocks OS automation, system commands, and desktop execution | Cloud, container, or web deployments |
-| `LOCAL_DESKTOP_MODE` | `false` | Enables local desktop automation (apps, volume, window controls) | Trusted personal desktop assistant |
-| `APP_LAUNCH_ALLOWLIST` | *empty* | Comma-separated allowlist of permitted launch binaries | Fail-closed app launch security |
-| `APP_CLOSE_ALLOWLIST` | *empty* | Comma-separated allowlist of permitted terminable binaries | Fail-closed app termination security |
-| `APP_FORCE_CLOSE_ALLOWLIST` | *empty* | Binaries allowed to be terminated via force kill | Restrictive force-close permissions |
-| `MEERO_API_KEY` | *unset* | Bearer token / X-API-Key requirement for all `/command` endpoints | Multi-user or networked setups |
-| `REQUIRE_API_KEY` | `false` | Enforce API key requirement; fails closed if set true without key | Production Compose / networked setups |
-| `RATE_LIMIT_FAIL_OPEN` | `true` | Allows requests if Redis is unreachable; set `false` in prod to fail closed | Standalone desktop (`true`), Prod (`false`) |
-| `MEERO_USER_NAME` | `User` | Assistant owner's name, customized via environment variable | Personalization without hardcoding |
-| `AUDIT_LOG_COMMAND_TEXT` | `false` | Keeps spoken voice and response text out of audit logs | Standard privacy compliance |
-
----
-
-## 🚀 Quick Start
-
-### 1. Prerequisites
-* **Python 3.10+** (64-bit recommended)
-* **Node.js 20+** and **pnpm**
-* *(Optional)* NVIDIA GPU with **CUDA 12.1+** for GPU-accelerated XTTS v2 voice cloning
-
-### 2. Environment Setup
-
-Copy example configurations:
-```powershell
-copy .env.example .env
-copy frontend\.env.example frontend\.env
-```
-
-Configure your `.env` for local desktop mode:
-```env
-# Desktop automation & safety
-LOCAL_DESKTOP_MODE=true
-WEB_SAFE_MODE=false
-APP_LAUNCH_ALLOWLIST=notepad,calculator,paint,vscode,chrome,edge
-APP_CLOSE_ALLOWLIST=notepad,calculator,paint,vscode,chrome,edge
-
-# Voice TTS Engine
-VOICE_TTS_PROVIDER=xtts
-XTTS_USE_GPU=auto
-VOICE_CLONE_REFERENCE_AUDIOS=data/voices/reference.wav,data/voices/reference1.wav
-
-# Voice Latency & Streaming Settings
-VOICE_LOW_LATENCY_MODE=true
-VOICE_LLM_MAX_TOKENS=96
-VOICE_STREAM_CHUNK_MIN_CHARS=60
-VOICE_STREAM_CHUNK_MAX_CHARS=180
-
-# Live Weather (Optional)
-OPENWEATHERMAP_API_KEY=your_api_key_here
-OPENWEATHERMAP_DEFAULT_CITY=Chennai
-OPENWEATHERMAP_UNITS=metric
-```
-
-### 3. Backend Setup
+### 1. Set up Python and configuration
 
 ```powershell
-# Create and activate Python virtual environment
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
-# Install base dependencies
-pip install -r requirements.txt
-
-# (Optional: Install PyTorch with CUDA 12.1 for NVIDIA RTX GPU acceleration)
-pip install --force-reinstall torch torchaudio --index-url https://download.pytorch.org/whl/cu121
-
-# Start the FastAPI server
-python -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-### 4. Frontend Setup
+Review `.env` before starting. For a normal browser/development session, retain the safe defaults:
+
+```env
+LOCAL_DESKTOP_MODE=false
+WEB_SAFE_MODE=true
+```
+
+### 2. Start the backend (terminal 1)
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+```
+
+The health endpoint is available at <http://127.0.0.1:8000/health>.
+
+### 3. Start the frontend (terminal 2)
 
 ```powershell
 cd frontend
@@ -146,98 +61,150 @@ pnpm install
 pnpm run dev
 ```
 
-Open `http://localhost:5173` in Google Chrome or Microsoft Edge for native Web Speech API microphone support.
+Open the URL printed by Vite, normally <http://127.0.0.1:5173>.
 
----
+## Run as a local desktop assistant
 
-## 📁 Repository Structure
+Only use this mode on your own trusted Windows machine. App launch and close operations remain fail-closed until every permitted executable is placed in the corresponding allowlist.
 
-```
-Meero Python 2.0/
-├── ai/
-│   ├── intent_evaluator.py     # Intent evaluation & accuracy benchmarking
-│   ├── llm_engine.py           # Thread-safe local GPT4All/GGUF runner with token budgets
-│   └── neural_net.py           # Local TensorFlow neural intent classifier
-├── backend/
-│   ├── app.py                  # FastAPI application, middleware, endpoints & lifecycle
-│   ├── command_service.py      # Multi-tier intent orchestrator & fallback pipeline
-│   ├── orchestrator/           # Fallback policy & AI orchestration layer
-│   └── voice/
-│       ├── tts_service.py      # XTTS v2, Piper & SAPI TTS engine with GPU auto-detection
-│       ├── voice_pipeline.py   # Streaming voice pipeline & latency telemetry
-│       └── schemas.py          # Voice payload & telemetry data contracts
-├── core/
-│   ├── actions.py              # Deterministic actions (weather, system, apps, volume, media)
-│   ├── actions_routing.py      # Deterministic regex & token route specifications
-│   ├── memory_store.py         # SQLite conversation history & summarizer
-│   └── response_collector.py   # Multi-part action response aggregator
-├── data/
-│   ├── intents.json            # Canonical training dataset for neural classifier
-│   ├── intent_eval_cases.json  # Comprehensive intent regression test suite
-│   ├── voice_eval_cases.json   # Voice command evaluation dataset
-│   └── voices/                 # Reference audio samples for XTTS v2 voice cloning
-├── frontend/                   # Cyberpunk React 18 + Vite client
-│   ├── src/
-│   │   ├── App.jsx             # Main application shell & audio visualizer
-│   │   ├── api.js              # Streaming NDJSON and REST client
-│   │   ├── hooks/
-│   │   │   ├── useAudioRecorder.js    # Audio chunking & recording
-│   │   │   ├── useSpeechRecognition.js# Wake-word & speech recognition
-│   │   │   ├── useSpeechSynthesis.js  # Client TTS synthesis & audio queue
-│   │   │   ├── useVAD.js              # Client Silero VAD with RMS fallback
-│   │   │   └── useVoicePipeline.js    # High-level voice coordination hook
-│   │   └── index.css           # Cyber styling, scrollbars & visualizer tokens
-├── models/                     # Trained neural network weights, vocabularies & models
-├── scripts/
-│   ├── download_models.py      # Automated model downloader (XTTS, Vosk, Piper, GGUF)
-│   ├── evaluate.py             # Model accuracy & intent evaluation script
-│   ├── secret_scan.py          # Security verification script
-│   └── train_and_package.py    # Training pipeline for neural intent model
-├── tests/                      # Pytest suite (198 unit & integration tests)
-├── AGENTS.md                   # Agent guidelines & repository invariants
-└── verify_changes.py           # Quick sanity verification runner
-```
+First build the frontend:
 
----
-
-## 🧪 Testing & Quality Assurance
-
-Run the comprehensive test suite before submitting changes:
-
-### Backend Validation
 ```powershell
-# Quick sanity check
+cd frontend
+pnpm install
+pnpm run build
+cd ..
+```
+
+Then set the following values in `.env` as appropriate for your machine:
+
+```env
+LOCAL_DESKTOP_MODE=true
+WEB_SAFE_MODE=false
+APP_LAUNCH_ALLOWLIST=notepad,calculator,paint,vscode,chrome,edge
+APP_CLOSE_ALLOWLIST=notepad,calculator,paint,vscode,chrome,edge
+APP_FORCE_CLOSE_ALLOWLIST=notepad
+```
+
+Start the local desktop host:
+
+```powershell
+$env:SERVE_FRONTEND = "true"
+.\.venv\Scripts\python.exe -m backend.desktop_main
+```
+
+It listens only on `127.0.0.1` and opens <http://127.0.0.1:8000/ui/>. To prevent it from opening a browser window, set `$env:MEERO_DESKTOP_OPEN_BROWSER = "false"` before launching it.
+
+## Optional local capabilities
+
+All optional capabilities are disabled unless you deliberately configure them.
+
+### Models and voice
+
+Configure local model paths in `.env` when you have installed the model files:
+
+```env
+LOCAL_LLM_MODEL_PATH=C:\Models\Llama-3.2-1B-Instruct-Q4_K_M.gguf
+VOSK_MODEL_PATH=models/local-stt/vosk-en-us
+PIPER_MODEL_PATH=models/local-tts/voice.onnx
+XTTS_MODEL_DIR=models/local-tts/xtts_v2
+```
+
+Without those files, Meero's deterministic features remain available; unavailable local AI or voice providers fail safely. See `scripts/download_models.py` for supported model setup.
+
+### Local perception and browser workflow
+
+Screen capture, OCR, accessibility snapshots, and the narrow browser workflow require all of the following:
+
+- `LOCAL_DESKTOP_MODE=true`
+- `WEB_SAFE_MODE=false`
+- an explicit feature flag
+- a short-lived, server-issued approval token for the exact action
+
+Example feature configuration:
+
+```env
+PERCEPTION_ENABLED=true
+BROWSER_WORKFLOWS_ENABLED=true
+BROWSER_WORKFLOW_ALLOWED_ORIGINS=docs.python.org
+```
+
+OCR and accessibility also need their respective local dependencies installed. Evidence is locally attributed to its session, task, and client; raw OCR/accessibility text is not persisted as evidence metadata.
+
+### Calendar and email
+
+Integration endpoints produce local calendar previews and email drafts only. They do not send email, create calendar events, store provider credentials, or contact a remote provider.
+
+```env
+INTEGRATIONS_ENABLED=true
+INTEGRATION_ALLOWED_SCOPES=calendar_preview,mail_draft
+```
+
+## Security model
+
+| Control | Default | Effect |
+| --- | --- | --- |
+| `WEB_SAFE_MODE` | `true` | Blocks desktop/system automation in web-safe mode. |
+| `LOCAL_DESKTOP_MODE` | `false` | Required before trusted local desktop actions can run. |
+| App allowlists | empty | Launch, close, and force-close actions fail closed. |
+| `REQUIRE_API_KEY` | `false` | Set with `MEERO_API_KEY` for protected local/networked API use. |
+| `AUDIT_LOG_COMMAND_TEXT` | `false` | Keeps spoken commands and responses out of audit logs. |
+| Scoped approvals | required when enabled | Binds perception/browser actions to the client, session, action, target, and expiry. |
+
+Never expose a development server to an untrusted network. If you enable API protection, choose a unique `MEERO_API_KEY`; do not use the placeholder value in `.env.example`.
+
+## Test and verify
+
+From the repository root:
+
+```powershell
 .\.venv\Scripts\python.exe verify_changes.py
-
-# Full pytest suite (198 tests)
 .\.venv\Scripts\python.exe -m pytest -q
-
-# Security and secret scan
 .\.venv\Scripts\python.exe scripts\secret_scan.py
 ```
 
-### Frontend Validation
+For the frontend:
+
 ```powershell
 cd frontend
-
-# Run ESLint
-pnpm lint
-
-# Run Vitest suite (44 unit/hook tests)
 pnpm exec vitest run
-
-# Production build test
+pnpm lint
 pnpm run build
-
-# Playwright E2E tests
 pnpm exec playwright test
 ```
 
----
+## Windows release and upgrades
 
-## 🚢 Architecture & Invariants
+The Windows release is a PyInstaller one-directory package. It contains the desktop host and built frontend; models, runtime data, captures, audit logs, and secrets remain outside the package.
 
-* **Local-First & Private**: No external inference APIs. All models run entirely on-device.
-* **Deterministic-First**: Queries matching deterministic patterns never touch neural or LLM fallbacks.
-* **Fail-Closed Security**: App launches and terminations enforce strict allowlists in desktop mode.
-* **Thread-Safe Concurrency**: Local LLM and TTS engines manage internal synchronization locks to prevent GPU/CPU memory conflicts.
+```powershell
+.\.venv\Scripts\python.exe scripts\capability_check.py --strict
+.\.venv\Scripts\python.exe scripts\runtime_upgrade.py backup --backup-root $env:LOCALAPPDATA\Meero\backups
+```
+
+For a package build, follow [docs/WINDOWS_RELEASE.md](docs/WINDOWS_RELEASE.md). Models should be installed separately and can be verified with a SHA-256 release manifest.
+
+## Repository map
+
+```text
+backend/       FastAPI API, voice pipeline, perception, integrations, task runtime
+core/          deterministic actions, policy, memory, facts, retrieval, release/runtime tools
+frontend/      React + Vite interface and voice hooks
+ai/            local neural intent and local LLM support
+scripts/       model, validation, release, capability, and upgrade tools
+tests/         backend, API, frontend, and release coverage
+docs/          architecture and Windows release documentation
+```
+
+## Useful commands
+
+```powershell
+# Development backend
+.\.venv\Scripts\python.exe -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+
+# Development frontend (run from frontend/)
+pnpm run dev
+
+# Local desktop host after frontend build
+$env:SERVE_FRONTEND = "true"; .\.venv\Scripts\python.exe -m backend.desktop_main
+```

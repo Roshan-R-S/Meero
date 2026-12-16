@@ -3,8 +3,6 @@
 
 pytest==8.3.2
 httpx==0.28.*
-black==24.10.0
-isort==5.13.2
-flake8==7.1.1
+ruff==0.14.1
 pre-commit==4.0.1
 python-json-logger==2.0.7

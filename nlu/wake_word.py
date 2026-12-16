@@ -19,7 +19,9 @@ WAKE_WORD_VARIANTS = (
 def strip_wake_word(text: str) -> str:
     stripped = text
     for variant in sorted(WAKE_WORD_VARIANTS, key=len, reverse=True):
-        if stripped.startswith(variant):
+        if stripped == variant:
+            return ""
+        if stripped.startswith(variant + " "):
             stripped = stripped[len(variant) :].strip()
             break
     return stripped

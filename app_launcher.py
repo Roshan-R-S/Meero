@@ -6,11 +6,11 @@ Finds and opens any installed application by name using multiple strategies:
 3. Common install locations
 """
 
-import os
 import glob
+import logging
+import os
 import shutil
 import subprocess
-import logging
 import time
 
 import config
@@ -25,9 +25,7 @@ _START_MENU_CACHE_TTL = 3600  # 1 hour
 
 def _normalized_allowlist(config_name):
     return {
-        item.strip().lower()
-        for item in getattr(config, config_name, ())
-        if item and item.strip()
+        item.strip().lower() for item in getattr(config, config_name, ()) if item and item.strip()
     }
 
 
@@ -61,15 +59,24 @@ def _blocked_message(app_name, action, config_name):
 def _build_start_menu_cache():
     """Scan Start Menu folders for .lnk shortcut files."""
     global _start_menu_cache, _start_menu_cache_time
-    if _start_menu_cache is not None and (time.time() - _start_menu_cache_time) < _START_MENU_CACHE_TTL:
+    if (
+        _start_menu_cache is not None
+        and (time.time() - _start_menu_cache_time) < _START_MENU_CACHE_TTL
+    ):
         return _start_menu_cache
 
     _start_menu_cache = {}
     search_dirs = [
-        os.path.join(os.environ.get("PROGRAMDATA", "C:\\ProgramData"),
-                     "Microsoft", "Windows", "Start Menu", "Programs"),
-        os.path.join(os.environ.get("APPDATA", ""),
-                     "Microsoft", "Windows", "Start Menu", "Programs"),
+        os.path.join(
+            os.environ.get("PROGRAMDATA", "C:\\ProgramData"),
+            "Microsoft",
+            "Windows",
+            "Start Menu",
+            "Programs",
+        ),
+        os.path.join(
+            os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs"
+        ),
     ]
 
     for search_dir in search_dirs:
@@ -107,7 +114,7 @@ def _find_in_start_menu(app_name):
 def find_and_open_app(app_name):
     """
     Try to open an application by name. Returns (success, message).
-    
+
     Strategy:
     1. Check PATH using shutil.which()
     2. Search Windows Start Menu shortcuts
@@ -125,15 +132,21 @@ def find_and_open_app(app_name):
     exe_path = shutil.which(app_lower)
     if exe_path:
         logger.info("Found '%s' on PATH: %s", app_name, exe_path)
-        subprocess.Popen([exe_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return True, f"Opening {app_name}."
+        try:
+            subprocess.Popen([exe_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True, f"Opening {app_name}."
+        except OSError:
+            logger.exception("Failed to launch '%s' from PATH", app_name)
 
     # Strategy 2: Search Start Menu shortcuts
     lnk_path = _find_in_start_menu(app_lower)
     if lnk_path:
         logger.info("Found '%s' in Start Menu: %s", app_name, lnk_path)
-        os.startfile(lnk_path)
-        return True, f"Opening {app_name}."
+        try:
+            os.startfile(lnk_path)
+            return True, f"Opening {app_name}."
+        except OSError:
+            logger.exception("Failed to open Start Menu shortcut for '%s'", app_name)
 
     # Strategy 3: Try common variations
     common_exes = {
@@ -172,8 +185,10 @@ def find_and_open_app(app_name):
                 exe = shutil.which(target)
                 if exe:
                     subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                else:
+                elif hasattr(os, "startfile"):
                     os.startfile(target)
+                else:
+                    return False, f"I couldn't find an application called {app_name}."
             return True, f"Opening {app_name}."
         except Exception:
             logger.exception("Failed to open '%s' via common mapping", app_name)
@@ -219,7 +234,7 @@ def close_app_by_name(app_name):
     }
 
     process_name = process_map.get(app_lower)
-    
+
     if not process_name:
         # In LOCAL_DESKTOP_MODE, block arbitrary process names from voice input
         # UNLESS the app is explicitly present in APP_CLOSE_ALLOWLIST.
@@ -232,7 +247,7 @@ def close_app_by_name(app_name):
             logger.warning("Using unverified process name '%s' from user input", process_name)
 
     force_close = app_lower in _normalized_allowlist("APP_FORCE_CLOSE_ALLOWLIST")
-    
+
     taskkill_args = ["taskkill", "/im", process_name]
     if force_close:
         taskkill_args.insert(1, "/f")

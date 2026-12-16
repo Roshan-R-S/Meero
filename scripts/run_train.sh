@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 
-if [ "$1" = "--install" ]; then
+if [ "${1:-}" = "--install" ]; then
   echo "Installing pinned requirements..."
   pip install -r requirements.txt
 fi

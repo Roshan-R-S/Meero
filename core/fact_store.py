@@ -6,12 +6,12 @@ No automatic extraction writes here: callers must create or correct a fact.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import os
-from pathlib import Path
 import sqlite3
 import threading
 import time
+from dataclasses import dataclass
+from pathlib import Path
 
 import config
 
@@ -28,7 +28,11 @@ class Fact:
 
 class FactStore:
     def __init__(self, db_path: str | None = None):
-        self.db_path = db_path or getattr(config, "FACT_DB_PATH", "") or os.path.join(config.BASE_DIR, "data", "facts.db")
+        self.db_path = (
+            db_path
+            or getattr(config, "FACT_DB_PATH", "")
+            or os.path.join(config.BASE_DIR, "data", "facts.db")
+        )
         self._lock = threading.Lock()
 
     def _connect(self) -> sqlite3.Connection:
@@ -80,7 +84,15 @@ class FactStore:
                        provenance = excluded.provenance,
                        confidence = excluded.confidence,
                        updated_at = excluded.updated_at""",
-                (session_id, key.strip(), value.strip(), provenance[:128] or "user", confidence, now, now),
+                (
+                    session_id,
+                    key.strip(),
+                    value.strip(),
+                    provenance[:128] or "user",
+                    confidence,
+                    now,
+                    now,
+                ),
             )
         return self.get(session_id=session_id, key=key)
 
@@ -88,7 +100,8 @@ class FactStore:
         self._validate(session_id, key)
         with self._lock, self._connect() as conn:
             row = conn.execute(
-                "SELECT * FROM facts WHERE session_id = ? AND fact_key = ?", (session_id, key.strip())
+                "SELECT * FROM facts WHERE session_id = ? AND fact_key = ?",
+                (session_id, key.strip()),
             ).fetchone()
         return self._row(row) if row else None
 

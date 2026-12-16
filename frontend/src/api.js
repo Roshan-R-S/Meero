@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { parseNDJSONStream } from './ndjson';
 import { logger } from './utils/logger';
 
 /**
@@ -6,15 +7,75 @@ import { logger } from './utils/logger';
  * In client browser builds, this value is bundled into JavaScript and sent in HTTP headers.
  * This is intended strictly for local-first desktop deployments.
  */
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+export const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 export const AUTH_VALUE = import.meta.env.VITE_MEERO_API_KEY || '';
+const authHeaders = AUTH_VALUE ? { 'x-meero-api-key': AUTH_VALUE } : {};
 
-// Global timeout to protect UI from indefinite backend stalls
-if (axios?.defaults) {
-  axios.defaults.timeout = 10000;
+export const API_TIMEOUTS = Object.freeze({
+  health: 3_000,
+  command: 45_000,
+  voice: 120_000,
+});
+
+export const apiClient = axios.create({
+  baseURL: API_URL,
+  headers: authHeaders,
+  withCredentials: true,
+});
+
+export class ApiError extends Error {
+  constructor(message, { status = null, detail = null, code = 'unknown', reachable = true, retryable = false, cause = null } = {}) {
+    super(message, { cause });
+    this.name = code === 'cancelled' ? 'AbortError' : 'ApiError';
+    this.status = status;
+    this.detail = detail;
+    this.code = code;
+    this.reachable = reachable;
+    this.retryable = retryable;
+  }
 }
 
-const authHeaders = AUTH_VALUE ? { 'x-meero-api-key': AUTH_VALUE } : {};
+const backendDetail = (data) => {
+  const detail = data?.detail;
+  if (typeof detail === 'string') return { detail, code: data?.code || null };
+  if (detail && typeof detail === 'object') {
+    return { detail: detail.message || detail.detail || JSON.stringify(detail), code: detail.code || data?.code || null };
+  }
+  return { detail: null, code: data?.code || null };
+};
+
+export const toApiError = (error, fallback = 'Request failed.') => {
+  if (error instanceof ApiError) return error;
+  const status = error?.response?.status ?? null;
+  const reachedServer = status !== null;
+  const backend = backendDetail(error?.response?.data);
+  const rawCode = String(error?.code || '').toLowerCase();
+  const cancelled = rawCode === 'err_canceled' || error?.name === 'AbortError';
+  const timeout = rawCode === 'econnaborted' || rawCode === 'etimedout';
+  const code = cancelled ? 'cancelled' : timeout ? 'timeout' : backend.code || (reachedServer ? `http_${status}` : 'offline');
+  const message = backend.detail || (cancelled ? 'Request cancelled.' : timeout ? 'Request timed out.' : fallback);
+  return new ApiError(message, {
+    status,
+    detail: backend.detail,
+    code,
+    reachable: reachedServer,
+    retryable: !cancelled && (!reachedServer || status === 429 || status >= 500),
+    cause: error,
+  });
+};
+
+const errorFromResponse = async (response, fallback) => {
+  let data = null;
+  try { data = await response.json(); } catch { /* response need not be JSON */ }
+  const backend = backendDetail(data);
+  return new ApiError(backend.detail || fallback, {
+    status: response.status,
+    detail: backend.detail,
+    code: backend.code || `http_${response.status}`,
+    reachable: true,
+    retryable: response.status === 429 || response.status >= 500,
+  });
+};
 
 export const createCommandId = () => {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -50,22 +111,82 @@ const notifyServerReachable = (reachable) => {
   window.dispatchEvent(new CustomEvent('meero:server-reachable', { detail: { reachable } }));
 };
 
+const notifyAuthRequired = (required) => {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('meero:auth-required', { detail: { required } }));
+};
+
+const csrfToken = () => typeof window === 'undefined'
+  ? ''
+  : window.sessionStorage.getItem('meero.csrf_token') || '';
+
+const withCsrf = (options = {}) => {
+  const token = csrfToken();
+  return token ? { ...options, headers: { ...options.headers, 'x-csrf-token': token } } : options;
+};
+
+const fetchAuthHeaders = (headers = {}) => {
+  const token = csrfToken();
+  return token ? { ...headers, 'x-csrf-token': token } : headers;
+};
+
+export const login = async (password) => {
+  try {
+    const response = await apiClient.post('/auth/login', { password }, { timeout: API_TIMEOUTS.health });
+    if (response.data?.csrf_token && typeof window !== 'undefined') {
+      window.sessionStorage.setItem('meero.csrf_token', response.data.csrf_token);
+    }
+    notifyServerReachable(true);
+    notifyAuthRequired(false);
+    return response.data;
+  } catch (error) {
+    const apiError = toApiError(error, 'Login failed.');
+    notifyServerReachable(apiError.reachable);
+    throw apiError;
+  }
+};
+
+export const getAuthSession = async () => {
+  try {
+    const response = await apiClient.get('/auth/session', { timeout: API_TIMEOUTS.health });
+    notifyServerReachable(true);
+    notifyAuthRequired(false);
+    return response.data;
+  } catch (error) {
+    const apiError = toApiError(error, 'Session check failed.');
+    if (apiError.status === 401) notifyAuthRequired(true);
+    notifyServerReachable(apiError.reachable);
+    throw apiError;
+  }
+};
+
+export const logout = async () => {
+  try {
+    const response = await apiClient.post('/auth/logout', {}, withCsrf({ timeout: API_TIMEOUTS.health }));
+    return response.data;
+  } finally {
+    if (typeof window !== 'undefined') window.sessionStorage.removeItem('meero.csrf_token');
+  }
+};
+
 export const sendCommand = async (command, options = {}) => {
   try {
-    const response = await axios.post(`${API_URL}/command`, {
+    const response = await apiClient.post('/command', {
       command,
       mode: options.mode || 'voice',
       command_id: options.commandId || createCommandId(),
       session_id: options.sessionId || getSessionId(),
       approval_token: options.approvalToken || null,
-    }, { headers: authHeaders });
+    }, withCsrf({ timeout: API_TIMEOUTS.command, signal: options.signal }));
     notifyServerReachable(true);
     logger.log("[API] /command completed");
     return response.data;
-  } catch {
+  } catch (error) {
     logger.error("command_request_failed");
-    notifyServerReachable(false);
-    return { response: "I cannot reach the server.", action_status: "failed" };
+    const apiError = toApiError(error, 'Command request failed.');
+    if (apiError.status === 401) notifyAuthRequired(true);
+    notifyServerReachable(apiError.reachable);
+    throw apiError;
   }
 };
 
@@ -77,15 +198,17 @@ export const sendVoiceCommand = async (audio, options = {}) => {
   form.append('session_id', options.sessionId || getSessionId());
   if (options.approvalToken) form.append('approval_token', options.approvalToken);
   try {
-    const requestOptions = { headers: authHeaders };
+    const requestOptions = withCsrf({ timeout: API_TIMEOUTS.voice });
     if (options.signal) requestOptions.signal = options.signal;
-    const response = await axios.post(`${API_URL}/voice-command`, form, requestOptions);
+    const response = await apiClient.post('/voice-command', form, requestOptions);
     notifyServerReachable(true);
     return response.data;
   } catch (error) {
     logger.error("voice_request_failed");
-    notifyServerReachable(false);
-    throw new Error(error.response?.data?.detail || "Local voice processing failed.");
+    const apiError = toApiError(error, 'Local voice processing failed.');
+    if (apiError.status === 401) notifyAuthRequired(true);
+    notifyServerReachable(apiError.reachable);
+    throw apiError;
   }
 };
 
@@ -99,52 +222,24 @@ export const streamVoiceCommand = async (audio, options = {}, onEvent) => {
   form.append('session_id', options.sessionId || getSessionId());
   if (options.approvalToken) form.append('approval_token', options.approvalToken);
 
-  const headers = { ...authHeaders };
+  const headers = fetchAuthHeaders({ ...authHeaders });
 
   const response = await fetch(`${API_URL}/voice-command/stream`, {
     method: 'POST',
     headers,
     body: form,
+    credentials: 'include',
     signal: options.signal,
   });
 
   if (!response.ok) {
-    notifyServerReachable(false);
-    throw new Error(`HTTP ${response.status}: Failed to stream voice command`);
+    notifyServerReachable(true);
+    if (response.status === 401) notifyAuthRequired(true);
+    throw await errorFromResponse(response, 'Failed to stream voice command.');
   }
   notifyServerReachable(true);
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      try {
-        const event = JSON.parse(trimmed);
-        onEvent?.(event);
-      } catch {
-        logger.error('voice_stream_event_parse_failed');
-      }
-    }
-  }
-
-  if (buffer.trim()) {
-    try {
-      const event = JSON.parse(buffer.trim());
-      onEvent?.(event);
-    } catch {
-      // ignore trailing incomplete chunk
-    }
-  }
+  await parseNDJSONStream(response.body, onEvent, { inactivityMs: options.inactivityMs || 30_000 });
 };
 
 export const detectLocalWakeWord = async (audio, options = {}) => {
@@ -152,13 +247,15 @@ export const detectLocalWakeWord = async (audio, options = {}) => {
   form.append('audio', audio, 'wake.wav');
   const response = await fetch(`${API_URL}/voice/wake-word`, {
     method: 'POST',
-    headers: { ...authHeaders },
+    headers: fetchAuthHeaders({ ...authHeaders }),
     body: form,
+    credentials: 'include',
     signal: options.signal,
   });
   if (!response.ok) {
-    notifyServerReachable(false);
-    throw new Error(`HTTP ${response.status}: Wake detection failed`);
+    notifyServerReachable(true);
+    if (response.status === 401) notifyAuthRequired(true);
+    throw await errorFromResponse(response, 'Wake detection failed.');
   }
   notifyServerReachable(true);
   return response.json();
@@ -168,21 +265,24 @@ export const cancelVoiceTurn = async (commandId, options = {}) => {
   if (!commandId) return false;
   const response = await fetch(`${API_URL}/voice-turns/${encodeURIComponent(commandId)}/cancel`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders },
+    headers: fetchAuthHeaders({ 'Content-Type': 'application/json', ...authHeaders }),
     body: JSON.stringify({ session_id: options.sessionId || getSessionId() }),
+    credentials: 'include',
     signal: options.signal,
   });
   if (response.status === 404) return false;
-  if (!response.ok) throw new Error(`HTTP ${response.status}: Voice cancellation failed`);
+  if (!response.ok) throw await errorFromResponse(response, 'Voice cancellation failed.');
   return true;
 };
+
 export const streamVoiceSynthesis = async (text, onEvent, options = {}) => {
   const response = await fetch(`${API_URL}/voice/synthesize/stream`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...authHeaders,
+      ...fetchAuthHeaders(authHeaders),
     },
+    credentials: 'include',
     body: JSON.stringify({
       text,
       audio_mode: options.audioMode || 'chunked',
@@ -191,36 +291,15 @@ export const streamVoiceSynthesis = async (text, onEvent, options = {}) => {
   });
 
   if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: Failed to stream synthesis`);
+    if (response.status === 401) notifyAuthRequired(true);
+    throw await errorFromResponse(response, 'Failed to stream synthesis.');
   }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      try {
-        const event = JSON.parse(trimmed);
-        onEvent?.(event);
-      } catch {
-        logger.error('voice_stream_event_parse_failed');
-      }
-    }
-  }
+  await parseNDJSONStream(response.body, onEvent, { inactivityMs: options.inactivityMs || 30_000 });
 };
 
 export const getHealth = async () => {
   try {
-    const response = await axios.get(`${API_URL}/debug/health`, { headers: authHeaders });
+    const response = await apiClient.get('/debug/health', { timeout: API_TIMEOUTS.health });
     notifyServerReachable(true);
     return { ...response.data, detailed: true };
   } catch (debugError) {
@@ -228,14 +307,14 @@ export const getHealth = async () => {
       logger.log("debug_health_unavailable");
     }
     try {
-      const response = await axios.get(`${API_URL}/health`);
+      const response = await apiClient.get('/health', { timeout: API_TIMEOUTS.health });
       notifyServerReachable(true);
       return { ...response.data, detailed: false };
     } catch (error) {
       if (!isBackendUnavailableError(error)) {
         logger.error("health_request_failed");
       }
-      notifyServerReachable(false);
+      notifyServerReachable(!isBackendUnavailableError(error));
       return null;
     }
   }
@@ -243,49 +322,57 @@ export const getHealth = async () => {
 
 export const getSettings = async () => {
   try {
-    const response = await axios.get(`${API_URL}/settings`, { headers: authHeaders });
+    const response = await apiClient.get('/settings', { timeout: API_TIMEOUTS.health });
     notifyServerReachable(true);
     return response.data;
   } catch (error) {
     if (!isBackendUnavailableError(error)) {
       logger.error("settings_request_failed");
     }
-    notifyServerReachable(false);
+    notifyServerReachable(!isBackendUnavailableError(error));
     return {};
   }
 };
 
 export const getModelStatus = async () => {
   try {
-    const response = await axios.get(`${API_URL}/model/status`, { headers: authHeaders });
+    const response = await apiClient.get('/model/status', { timeout: API_TIMEOUTS.health });
     notifyServerReachable(true);
+    notifyAuthRequired(false);
     return response.data;
   } catch (error) {
+    if (error?.response?.status === 401) {
+      notifyAuthRequired(true);
+    }
     if (!isBackendUnavailableError(error)) {
       logger.error("model_status_request_failed");
     }
-    notifyServerReachable(false);
+    notifyServerReachable(!isBackendUnavailableError(error));
     return null;
   }
 };
 
 export const saveSettings = async (settings) => {
   try {
-    const response = await axios.post(`${API_URL}/settings`, settings, { headers: authHeaders });
+    const response = await apiClient.post('/settings', settings, withCsrf({ timeout: API_TIMEOUTS.command }));
     notifyServerReachable(true);
     return response.data;
   } catch (error) {
     if (!isBackendUnavailableError(error)) {
       logger.error("settings_save_failed");
     }
-    notifyServerReachable(false);
+    notifyServerReachable(!isBackendUnavailableError(error));
     return { status: "error" };
   }
 };
 
-export const exportMemory = async () => {
+export const exportMemory = async (options = {}) => {
   try {
-    const response = await axios.get(`${API_URL}/memory`, { headers: authHeaders });
+    const sessionId = options.sessionId || getSessionId();
+    const response = await apiClient.get('/memory', {
+      params: { session_id: sessionId },
+      timeout: API_TIMEOUTS.command,
+    });
     return response.data;
   } catch {
     logger.error("memory_export_failed");
@@ -293,9 +380,16 @@ export const exportMemory = async () => {
   }
 };
 
-export const clearMemory = async () => {
+export const clearMemory = async (options = {}) => {
   try {
-    const response = await axios.delete(`${API_URL}/memory`, { headers: authHeaders });
+    const sessionId = options.sessionId || getSessionId();
+    const response = await apiClient.delete(
+      '/memory',
+      withCsrf({
+        params: { session_id: sessionId },
+        timeout: API_TIMEOUTS.command,
+      }),
+    );
     return response.data;
   } catch {
     logger.error("memory_clear_failed");

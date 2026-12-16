@@ -6,22 +6,8 @@ from dataclasses import dataclass
 
 import config
 
+from .action_capabilities import EffectClass, get_action_capability
 from .action_result import ActionStatus
-
-
-DESKTOP_TOOLS = frozenset(
-    {
-        "open_app",
-        "close_app",
-        "set_volume",
-        "media_control",
-        "schedule_reminder",
-        "window_action",
-        "take_screenshot",
-        "lock_screen",
-    }
-)
-CONFIRMATION_REQUIRED_TOOLS = frozenset({"close_app", "lock_screen", "take_screenshot", "empty_recycle_bin"})
 
 
 @dataclass(frozen=True)
@@ -45,12 +31,13 @@ class ActionAuthorizationPolicy:
         requires_confirmation: bool = False,
         model_generated: bool = False,
     ) -> AuthorizationDecision:
-        if operation in DESKTOP_TOOLS:
+        capability = get_action_capability(operation)
+        if capability.effect == EffectClass.BROWSER_NAVIGATION:
             if not client_is_local:
                 return AuthorizationDecision(
                     allowed=False,
                     status=ActionStatus.DENIED,
-                    response="Desktop control is available only from the local machine.",
+                    response="Opening the host browser is available only from the local machine.",
                     reason="local_request_required",
                 )
             if not getattr(config, "LOCAL_DESKTOP_MODE", False) or getattr(
@@ -59,11 +46,29 @@ class ActionAuthorizationPolicy:
                 return AuthorizationDecision(
                     allowed=False,
                     status=ActionStatus.DENIED,
-                    response="Desktop control is disabled. Enable LOCAL_DESKTOP_MODE to use that command.",
-                    reason="desktop_mode_disabled",
+                    response="Host browser navigation is disabled in web-safe mode.",
+                    reason="browser_host_open_disabled",
                 )
 
-        if requires_confirmation or operation in CONFIRMATION_REQUIRED_TOOLS:
+        if capability.requires_local_request and not client_is_local:
+            return AuthorizationDecision(
+                allowed=False,
+                status=ActionStatus.DENIED,
+                response="Desktop control is available only from the local machine.",
+                reason="local_request_required",
+            )
+        if capability.requires_desktop_mode and (
+            not getattr(config, "LOCAL_DESKTOP_MODE", False)
+            or getattr(config, "WEB_SAFE_MODE", True)
+        ):
+            return AuthorizationDecision(
+                allowed=False,
+                status=ActionStatus.DENIED,
+                response="Desktop control is disabled. Enable LOCAL_DESKTOP_MODE to use that command.",
+                reason="desktop_mode_disabled",
+            )
+
+        if requires_confirmation or capability.confirmation_required:
             if confirmed:
                 return AuthorizationDecision(allowed=True)
             # A tool call emitted by a model cannot create and consume its own

@@ -8,3 +8,4 @@ vaderSentiment==3.3.2
 fastapi-limiter==0.1.0
 redis==5.0.8
 prometheus-client==0.16.0
+argon2-cffi==25.1.0

@@ -1,4 +1,5 @@
 import os
+
 import pytest
 
 
@@ -18,9 +19,7 @@ def test_model_evaluation_report_is_well_formed():
     intents_path = os.path.normpath(intents_path)
 
     missing_artifacts = [
-        path
-        for path in (model_path, tokenizer_path, label_path)
-        if not os.path.exists(path)
+        path for path in (model_path, tokenizer_path, label_path) if not os.path.exists(path)
     ]
     if missing_artifacts:
         pytest.skip(

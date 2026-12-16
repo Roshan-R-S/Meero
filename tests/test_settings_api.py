@@ -2,10 +2,10 @@ import json
 from pathlib import Path
 
 import pytest
-
-import config
-import backend.app as app_module
 from fastapi.testclient import TestClient
+
+import backend.app as app_module
+import config
 
 
 def make_client(monkeypatch):
@@ -92,4 +92,3 @@ def test_settings_validates_voice_rate_range(monkeypatch, tmp_path):
     payload = {"voice_rate": 1.5}
     r = client.post("/settings", json=payload, headers={"x-meero-api-key": "s3cr3t"})
     assert r.status_code == 200
-

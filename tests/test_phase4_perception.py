@@ -27,14 +27,17 @@ def test_scoped_approval_is_bound_to_subject_session_client_and_single_use():
         client_identity="127.0.0.1",
         task_id="task-123",
     )
-    assert store.consume(
-        mismatched.token,
-        scope="screen_capture",
-        subject="foreground_window",
-        session_id="session-a",
-        client_identity="127.0.0.1",
-        task_id="task-123",
-    ) is None
+    assert (
+        store.consume(
+            mismatched.token,
+            scope="screen_capture",
+            subject="foreground_window",
+            session_id="session-a",
+            client_identity="127.0.0.1",
+            task_id="task-123",
+        )
+        is None
+    )
 
     approval = store.issue(
         scope="screen_capture",
@@ -43,30 +46,40 @@ def test_scoped_approval_is_bound_to_subject_session_client_and_single_use():
         client_identity="127.0.0.1",
         task_id="task-123",
     )
-    assert store.consume(
-        approval.token,
-        scope="screen_capture",
-        subject="full_screen",
-        session_id="session-a",
-        client_identity="127.0.0.1",
-        task_id="task-123",
-    ) is not None
-    assert store.consume(
-        approval.token,
-        scope="screen_capture",
-        subject="full_screen",
-        session_id="session-a",
-        client_identity="127.0.0.1",
-        task_id="task-123",
-    ) is None
+    assert (
+        store.consume(
+            approval.token,
+            scope="screen_capture",
+            subject="full_screen",
+            session_id="session-a",
+            client_identity="127.0.0.1",
+            task_id="task-123",
+        )
+        is not None
+    )
+    assert (
+        store.consume(
+            approval.token,
+            scope="screen_capture",
+            subject="full_screen",
+            session_id="session-a",
+            client_identity="127.0.0.1",
+            task_id="task-123",
+        )
+        is None
+    )
 
 
 def test_perception_records_capture_evidence_without_persisting_ocr_text(tmp_path, monkeypatch):
     monkeypatch.setattr("config.PERCEPTION_SCREENSHOT_DIR", str(tmp_path / "captures"))
     store = EvidenceStore(str(tmp_path / "perception.db"))
-    service = PerceptionService(store, capture_fn=_FakeImage, ocr_fn=lambda _path: "private OCR text")
+    service = PerceptionService(
+        store, capture_fn=_FakeImage, ocr_fn=lambda _path: "private OCR text"
+    )
 
-    evidence = service.capture_screen(session_id="session-a", client_identity="127.0.0.1", task_id="task-123")
+    evidence = service.capture_screen(
+        session_id="session-a", client_identity="127.0.0.1", task_id="task-123"
+    )
 
     assert evidence.kind == "screen_capture"
     assert evidence.metadata == {"bytes": 8, "width": 64, "height": 32}
@@ -80,17 +93,24 @@ def test_accessibility_evidence_contains_only_hash_and_size_not_node_text(tmp_pa
     store = EvidenceStore(str(tmp_path / "perception.db"))
     service = PerceptionService(
         store,
-        accessibility_fn=lambda _limit: {"nodes": [{"name": "private window text", "type": "Button"}], "truncated": False},
+        accessibility_fn=lambda _limit: {
+            "nodes": [{"name": "private window text", "type": "Button"}],
+            "truncated": False,
+        },
     )
 
-    evidence, snapshot = service.accessibility_snapshot(session_id="session-a", client_identity="127.0.0.1")
+    evidence, snapshot = service.accessibility_snapshot(
+        session_id="session-a", client_identity="127.0.0.1"
+    )
 
     assert snapshot["nodes"][0]["name"] == "private window text"
     assert set(evidence.metadata) == {"bytes", "node_count"}
     assert "private window text" not in repr(evidence.metadata)
 
 
-def test_browser_workflow_requires_exact_allowlisted_https_origin_and_records_evidence(tmp_path, monkeypatch):
+def test_browser_workflow_requires_exact_allowlisted_https_origin_and_records_evidence(
+    tmp_path, monkeypatch
+):
     monkeypatch.setattr("config.BROWSER_WORKFLOW_ALLOWED_ORIGINS", ("docs.example.test",))
     opened = []
     service = BrowserWorkflowService(
@@ -120,7 +140,11 @@ def test_calendar_and_mail_are_local_preview_drafts_only(tmp_path):
         kind="calendar_preview",
         session_id="session-a",
         client_identity="127.0.0.1",
-        payload={"title": "Review", "starts_at": "2026-10-04T10:00:00", "ends_at": "2026-10-04T10:30:00"},
+        payload={
+            "title": "Review",
+            "starts_at": "2026-10-04T10:00:00",
+            "ends_at": "2026-10-04T10:30:00",
+        },
     )
     mail = store.create(
         kind="mail_draft",

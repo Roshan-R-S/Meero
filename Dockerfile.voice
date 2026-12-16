@@ -1,14 +1,25 @@
-FROM python:3.10-slim
-
-WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng libsndfile1 && rm -rf /var/lib/apt/lists/*
+FROM python:3.10-slim AS wheels
+WORKDIR /build
 COPY requirements-websafe.txt requirements-base.txt requirements-ai.txt requirements-actions.txt requirements-voice.txt ./
-RUN pip install --no-cache-dir -r requirements-websafe.txt -r requirements-voice.txt
-COPY . /app
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements-websafe.txt -r requirements-voice.txt
 
-ENV PYTHONUNBUFFERED=1
-ENV LOCAL_DESKTOP_MODE=false
-ENV WEB_SAFE_MODE=true
-
+FROM python:3.10-slim AS runtime
+ENV PYTHONUNBUFFERED=1 LOCAL_DESKTOP_MODE=false WEB_SAFE_MODE=true
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends espeak-ng libsndfile1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 meero \
+    && useradd --uid 10001 --gid meero --no-create-home meero
+WORKDIR /app
+COPY --from=wheels /wheels /wheels
+RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels
+COPY --chown=meero:meero backend ./backend
+COPY --chown=meero:meero core ./core
+COPY --chown=meero:meero ai ./ai
+COPY --chown=meero:meero nlu ./nlu
+COPY --chown=meero:meero config.py app_launcher.py ./
+COPY --chown=meero:meero data/intents.json ./data/intents.json
+RUN mkdir -p /app/models && chown -R meero:meero /app/data /app/models
+USER 10001:10001
 EXPOSE 8000
-CMD ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]

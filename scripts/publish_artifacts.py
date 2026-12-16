@@ -4,6 +4,7 @@
 Provides a small CLI wrapper around `huggingface_hub` with optional
 dry-run, manifest validation and simple retry logic for transient failures.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -18,7 +19,9 @@ from typing import Optional
 def _validate_manifest(artifact_dir: Path) -> bool:
     manifest = artifact_dir / "manifest.json"
     if not manifest.exists():
-        print("Warning: manifest.json not found in artifact directory; skipping manifest validation")
+        print(
+            "Warning: manifest.json not found in artifact directory; skipping manifest validation"
+        )
         return True
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
@@ -26,10 +29,23 @@ def _validate_manifest(artifact_dir: Path) -> bool:
         print(f"Invalid manifest.json: {exc}", file=sys.stderr)
         return False
 
-    # Basic validation: if manifest lists files, ensure they exist
-    files = data.get("files") or data.get("artifacts") or []
+    # Support multiple manifest schemas: files[], artifacts[] (strings or {file: ...}),
+    # or models/manifest.json (model, tokenizer, label_encoder, versioned_artifacts).
+    files: list[str] = []
+    for entry in data.get("files") or data.get("artifacts") or []:
+        if isinstance(entry, str):
+            files.append(entry)
+        elif isinstance(entry, dict) and isinstance(entry.get("file"), str):
+            files.append(entry["file"])
+    for key in ("model", "tokenizer", "label_encoder"):
+        if isinstance(data.get(key), str):
+            files.append(data[key])
+    versioned = data.get("versioned_artifacts")
+    if isinstance(versioned, dict):
+        files.extend(str(val) for val in versioned.values() if isinstance(val, str))
+
     missing = []
-    for f in files:
+    for f in dict.fromkeys(files):
         p = artifact_dir / f
         if not p.exists():
             missing.append(f)
@@ -40,10 +56,21 @@ def _validate_manifest(artifact_dir: Path) -> bool:
     return True
 
 
-def _attempt_upload(folder: Path, repo: str, token: str, path_in_repo: str, retries: int, max_workers: Optional[int]):
+def _attempt_upload(
+    folder: Path,
+    repo: str,
+    token: str,
+    path_in_repo: str,
+    retries: int,
+    max_workers: Optional[int],
+    *,
+    private: bool = False,
+    repo_type: str = "model",
+    commit_message: str = "Publish model artifacts from CI",
+):
     from huggingface_hub import create_repo, upload_folder
 
-    create_repo(repo_id=repo, token=token, exist_ok=True)
+    create_repo(repo_id=repo, token=token, repo_type=repo_type, private=private, exist_ok=True)
     attempt = 0
     while True:
         try:
@@ -51,7 +78,9 @@ def _attempt_upload(folder: Path, repo: str, token: str, path_in_repo: str, retr
                 folder_path=str(folder),
                 path_in_repo=path_in_repo or "",
                 repo_id=repo,
+                repo_type=repo_type,
                 token=token,
+                commit_message=commit_message,
                 max_workers=max_workers,
             )
             return True
@@ -62,7 +91,7 @@ def _attempt_upload(folder: Path, repo: str, token: str, path_in_repo: str, retr
             if attempt > retries:
                 print(f"Upload failed after {attempt} attempts: {exc}", file=sys.stderr)
                 return False
-            backoff = min(30, 2 ** attempt)
+            backoff = min(30, 2**attempt)
             print(f"Upload attempt {attempt} failed: {exc}. Retrying in {backoff}s...")
             time.sleep(backoff)
 
@@ -70,11 +99,17 @@ def _attempt_upload(folder: Path, repo: str, token: str, path_in_repo: str, retr
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifact-dir", type=Path, required=True)
-    parser.add_argument("--repo", default=os.environ.get("HF_REPO") or os.environ.get("HF_MODEL_REPO"))
+    parser.add_argument(
+        "--repo", default=os.environ.get("HF_REPO") or os.environ.get("HF_MODEL_REPO")
+    )
     parser.add_argument("--token", default=os.environ.get("HF_TOKEN"))
     parser.add_argument("--path-in-repo", default="")
-    parser.add_argument("--dry-run", action="store_true", help="Validate credentials and manifest but do not upload")
-    parser.add_argument("--private", action="store_true", help="Create repository as private (if supported)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Validate credentials and manifest but do not upload"
+    )
+    parser.add_argument(
+        "--private", action="store_true", help="Create repository as private (if supported)"
+    )
     parser.add_argument("--repo-type", choices=["model", "dataset", "space"], default="model")
     parser.add_argument("--commit-message", default="Publish model artifacts from CI")
     parser.add_argument("--retries", type=int, default=3)
@@ -99,7 +134,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     print(f"Publishing {args.artifact_dir} to {args.repo} (type={args.repo_type})")
-    success = _attempt_upload(args.artifact_dir, args.repo, args.token, args.path_in_repo, args.retries, args.max_workers)
+    success = _attempt_upload(
+        args.artifact_dir,
+        args.repo,
+        args.token,
+        args.path_in_repo,
+        args.retries,
+        args.max_workers,
+        private=args.private,
+        repo_type=args.repo_type,
+        commit_message=args.commit_message,
+    )
     if not success:
         return 4
 

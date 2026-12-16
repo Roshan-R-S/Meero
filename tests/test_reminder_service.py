@@ -1,8 +1,10 @@
 """Unit tests for the local-first ReminderService and parser."""
 
 import time
-import pytest
 from pathlib import Path
+
+import pytest
+
 from core.reminder_service import ReminderService, parse_reminder_query
 
 

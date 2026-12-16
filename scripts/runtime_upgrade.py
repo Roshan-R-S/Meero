@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -21,7 +21,9 @@ def main() -> int:
     backup = subcommands.add_parser("backup", help="Create a timestamped backup")
     backup.add_argument("--data-dir", default=config.DATA_DIR)
     backup.add_argument("--backup-root", required=True)
-    migrate = subcommands.add_parser("migrate", help="Copy missing state to a new runtime directory")
+    migrate = subcommands.add_parser(
+        "migrate", help="Copy missing state to a new runtime directory"
+    )
     migrate.add_argument("--source", required=True)
     migrate.add_argument("--destination", required=True)
     args = parser.parse_args()

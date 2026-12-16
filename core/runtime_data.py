@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
-import shutil
-
 
 RUNTIME_FILES = (
     "conversation.db",

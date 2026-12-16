@@ -8,9 +8,9 @@ runtime's configured model directory and create a checksum manifest for them.
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -24,7 +24,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "build" / "windows")
     parser.add_argument("--skip-frontend", action="store_true")
-    parser.add_argument("--model", action="append", default=[], help="Optional local model file to checksum")
+    parser.add_argument(
+        "--model", action="append", default=[], help="Optional local model file to checksum"
+    )
     parser.add_argument("--version", default="dev")
     parser.add_argument("--check-only", action="store_true")
     args = parser.parse_args()

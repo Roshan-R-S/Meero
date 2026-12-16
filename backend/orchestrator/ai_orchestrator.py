@@ -6,10 +6,16 @@ import os
 import time
 from typing import Callable, Optional
 
+import config
 from backend.schemas import CommandOutcome
 from backend.telemetry import log_audit_event
-import config
-from core.action_result import ACTION_TIMEOUT_RESULT, ActionResult, ActionStatus, CancellationToken, FALLBACK_RESULT
+from core.action_result import (
+    ACTION_TIMEOUT_RESULT,
+    FALLBACK_RESULT,
+    ActionResult,
+    ActionStatus,
+    CancellationToken,
+)
 from core.actions import Actions
 from core.response_collector import ResponseCollector
 
@@ -77,19 +83,25 @@ class AIOrchestrator:
         if command_id:
             metadata["command_id"] = command_id
         outcome: Optional[CommandOutcome] = None
-        if cancellation_token.is_cancelled():
-            return self.outcome_builder.build(
-                "Voice turn cancelled.",
-                ActionStatus.CANCELLED.value,
-                sentiment="neutral",
-                metadata={"engine": "voice_turn", "fallback_reason": "turn_cancelled"},
-                trace=trace,
-            )
-
         try:
+            if cancellation_token.is_cancelled():
+                trace.add("voice_turn", "cancelled", reason="turn_cancelled")
+                outcome = self.outcome_builder.build(
+                    "Voice turn cancelled.",
+                    ActionStatus.CANCELLED.value,
+                    sentiment="neutral",
+                    metadata={
+                        "engine": "voice_turn",
+                        "fallback_reason": "turn_cancelled",
+                        **({"command_id": command_id} if command_id else {}),
+                    },
+                    trace=trace,
+                )
+                return outcome
             response_collector = self.response_collector_factory()
             actions = self.actions_factory(response_collector)
-            safety = self.safety_policy.evaluate(context, actions)
+            route_match = actions.match_route(context.routing_text)
+            safety = self.safety_policy.evaluate(context, actions, route_match)
             if not safety.allowed:
                 trace.add("safety", safety.action_status, reason=safety.reason)
                 outcome = self.outcome_builder.build(
@@ -97,6 +109,7 @@ class AIOrchestrator:
                     safety.action_status,
                     sentiment="negative" if safety.action_status == "denied" else "neutral",
                     pending_command=safety.pending_command,
+                    suggested_action=safety.suggested_action,
                     metadata={"engine": "actions", "fallback_reason": safety.reason},
                     trace=trace,
                 )
@@ -114,6 +127,7 @@ class AIOrchestrator:
                     exit_func=lambda: response_collector.speak("Disconnecting..."),
                     confirmation_prechecked=True,
                     cancellation_token=cancellation_token,
+                    route_match=route_match,
                 )
                 result = future.result(timeout=action_timeout)
             except concurrent.futures.TimeoutError:
@@ -157,7 +171,11 @@ class AIOrchestrator:
                         "Voice turn cancelled.",
                         ActionStatus.CANCELLED.value,
                         sentiment="neutral",
-                        metadata={"engine": "voice_turn", "fallback_reason": "turn_cancelled"},
+                        metadata={
+                            "engine": "voice_turn",
+                            "fallback_reason": "turn_cancelled",
+                            **({"command_id": command_id} if command_id else {}),
+                        },
                         trace=trace,
                     )
                     return outcome
@@ -168,7 +186,9 @@ class AIOrchestrator:
                     metadata.update(engine="none", fallback_reason="all_engines_failed")
                     trace.add("fallback", "failed", reason="all_engines_failed")
                 response_collector.speak(response_text)
-                sentiment = analyze_sentiment_fn(response_text) if analyze_sentiment_fn else "neutral"
+                sentiment = (
+                    analyze_sentiment_fn(response_text) if analyze_sentiment_fn else "neutral"
+                )
             elif isinstance(result, ActionResult):
                 trace.add(
                     "actions",
@@ -178,9 +198,14 @@ class AIOrchestrator:
                 )
                 if result.status != ActionStatus.SUCCEEDED:
                     outcome = self.outcome_builder.build(
-                        response_collector.get_response() or result.spoken or "I could not complete that action.",
+                        response_collector.get_response()
+                        or result.spoken
+                        or "I could not complete that action.",
                         result.status.value,
-                        sentiment="negative" if result.status in {ActionStatus.DENIED, ActionStatus.FAILED, ActionStatus.TIMED_OUT} else "neutral",
+                        sentiment="negative"
+                        if result.status
+                        in {ActionStatus.DENIED, ActionStatus.FAILED, ActionStatus.TIMED_OUT}
+                        else "neutral",
                         metadata={"engine": "actions", "fallback_reason": result.detail or None},
                         trace=trace,
                     )
@@ -190,7 +215,12 @@ class AIOrchestrator:
             else:
                 # Legacy actions are normalized by Actions.process_command, but
                 # keep this branch safe for injected third-party test doubles.
-                trace.add("actions", "failed", reason="invalid_action_result", latency_ms=actions_latency_ms)
+                trace.add(
+                    "actions",
+                    "failed",
+                    reason="invalid_action_result",
+                    latency_ms=actions_latency_ms,
+                )
                 outcome = self.outcome_builder.build(
                     "I could not complete that action.",
                     ActionStatus.FAILED.value,
@@ -256,6 +286,7 @@ class AIOrchestrator:
         except Exception:
             logger.exception("Failed to retrieve local document context")
             return ""
+
     @staticmethod
     def _append_conversation(append_fn, query: str, response: str) -> None:
         if append_fn is None:

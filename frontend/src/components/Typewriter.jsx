@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
 const shouldRenderInstantly = () => {
@@ -10,24 +10,30 @@ const shouldRenderInstantly = () => {
 
 const Typewriter = ({ text = "", speed = 8, onComplete }) => {
   const instant = shouldRenderInstantly();
-  const [displayedText, setDisplayedText] = useState("");
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [progress, setProgress] = useState({ text, index: 0 });
+  const completedTextRef = useRef(null);
+
+  const currentIndex = progress.text === text ? progress.index : 0;
+  const displayedText = text.slice(0, currentIndex);
 
   useEffect(() => {
     if (instant) {
-      onComplete?.();
+      if (completedTextRef.current !== text) {
+        completedTextRef.current = text;
+        onComplete?.();
+      }
       return;
     }
 
     if (currentIndex < text.length) {
       const timeout = setTimeout(() => {
-        setDisplayedText((prev) => prev + text[currentIndex]);
-        setCurrentIndex((prev) => prev + 1);
+        setProgress({ text, index: currentIndex + 1 });
       }, speed);
 
       return () => clearTimeout(timeout);
-    } else if (currentIndex === text.length && onComplete) {
-      onComplete();
+    } else if (currentIndex === text.length && completedTextRef.current !== text) {
+      completedTextRef.current = text;
+      onComplete?.();
     }
   }, [currentIndex, text, speed, onComplete, instant]);
 
@@ -38,6 +44,4 @@ const Typewriter = ({ text = "", speed = 8, onComplete }) => {
   return <ReactMarkdown>{displayedText}</ReactMarkdown>;
 };
 
-
 export default Typewriter;
-

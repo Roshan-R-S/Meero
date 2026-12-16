@@ -4,16 +4,14 @@ WORKDIR /app
 RUN corepack enable
 
 ARG VITE_API_URL=http://localhost:8000
-ARG VITE_MEERO_API_KEY=
 ENV VITE_API_URL=$VITE_API_URL
-ENV VITE_MEERO_API_KEY=$VITE_MEERO_API_KEY
 
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-RUN pnpm run build
+RUN pnpm run build && pnpm run check:bundle
 
-FROM nginx:alpine
+FROM nginxinc/nginx-unprivileged:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
+EXPOSE 8080

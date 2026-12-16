@@ -91,8 +91,18 @@ export default function HistoryPanel({ messages, mobileOpen, onClear, onCopy, on
                     ) : (
                       <span>{msg.text}</span>
                     )}
+                    {msg.suggestedAction?.type === "open_url" && (
+                      <a
+                        href={msg.suggestedAction.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 block underline underline-offset-2"
+                        style={{ color: "var(--th-primary)" }}
+                      >
+                        {msg.suggestedAction.label}
+                      </a>
+                    )}
                   </div>
-
                 </div>
                 <button
                   type="button"

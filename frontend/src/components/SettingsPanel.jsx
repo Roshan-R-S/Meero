@@ -11,6 +11,8 @@ import Toggle from "./Toggle";
 export default function SettingsPanel({
   apiHealth,
   lastHealthCheckedAt,
+  localWakeAvailable = false,
+  modelStatus: propModelStatus = null,
   onClose,
   onRefreshHealth,
   onSave,
@@ -34,7 +36,8 @@ export default function SettingsPanel({
   setBrowserSpeechFallbackEnabled,
 }) {
   const { themeName, setTheme } = useTheme();
-  const [modelStatus, setModelStatus] = useState(null);
+  const [fetchedModelStatus, setFetchedModelStatus] = useState(null);
+  const modelStatus = propModelStatus || fetchedModelStatus;
   const [confirmClear, setConfirmClear] = useState(false);
   const [memoryFeedback, setMemoryFeedback] = useState("");
   const saveTimeoutRef = useRef(null);
@@ -63,10 +66,13 @@ export default function SettingsPanel({
   }, [onClose]);
 
   useEffect(() => {
+    if (propModelStatus) return;
+    let active = true;
     getModelStatus().then((data) => {
-      if (data) setModelStatus(data);
+      if (active && data) setFetchedModelStatus(data);
     });
-  }, []);
+    return () => { active = false; };
+  }, [propModelStatus]);
 
   const handleExportMemory = async () => {
     setMemoryFeedback("Exporting memory...");
@@ -186,7 +192,7 @@ export default function SettingsPanel({
                 setWakeWordEnabled(val);
                 queueAutoSave();
               }}
-              helpText={!browserSpeechFallbackEnabled ? "Requires Browser Speech Fallback" : null}
+              helpText={!browserSpeechFallbackEnabled && !localWakeAvailable ? "Requires Local Wake or Browser Speech Fallback" : null}
             />
 
             <Toggle

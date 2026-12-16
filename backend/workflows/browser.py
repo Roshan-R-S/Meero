@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import webbrowser
 from typing import Callable
 from urllib.parse import urlsplit, urlunsplit
-import webbrowser
 
 import config
-
 from backend.perception.store import Evidence, EvidenceStore
 
 
@@ -38,7 +37,18 @@ class BrowserWorkflowService:
         if parts.port not in (None, 443):
             raise BrowserWorkflowValidationError("browser_workflow_port_not_allowed")
         hostname = parts.hostname.lower()
-        allowed = {item.casefold() for item in getattr(config, "BROWSER_WORKFLOW_ALLOWED_ORIGINS", ())}
+        allowed: set[str] = set()
+        for item in getattr(config, "BROWSER_WORKFLOW_ALLOWED_ORIGINS", ()):
+            raw_item = str(item).strip()
+            if not raw_item:
+                continue
+            parsed_item = urlsplit(raw_item)
+            if parsed_item.scheme:
+                if parsed_item.scheme != "https" or not parsed_item.hostname:
+                    continue
+                allowed.add(parsed_item.hostname.casefold())
+            else:
+                allowed.add(raw_item.casefold())
         if hostname not in allowed:
             raise BrowserWorkflowValidationError("browser_origin_not_allowlisted")
         path = parts.path or "/"
@@ -64,5 +74,8 @@ class BrowserWorkflowService:
             client_identity=client_identity,
             status="opened" if opened else "failed",
             sha256=hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
-            metadata={"host": urlsplit(normalized).hostname, "url_sha256": hashlib.sha256(normalized.encode("utf-8")).hexdigest()},
+            metadata={
+                "host": urlsplit(normalized).hostname,
+                "url_sha256": hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
+            },
         )

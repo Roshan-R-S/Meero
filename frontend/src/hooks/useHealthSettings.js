@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getHealth, getSettings, saveSettings } from "../api";
 import { useTheme } from "./useTheme";
 
-export default function useHealthSettings({ wakeWordEnabled, setWakeWordEnabled }) {
+export default function useHealthSettings({ wakeWordEnabled, setWakeWordEnabled, booting = false }) {
   const { themeName, setTheme } = useTheme();
   const [voiceRate, setVoiceRate] = useState(1);
   const [voicePitch, setVoicePitch] = useState(1);
@@ -50,7 +50,7 @@ export default function useHealthSettings({ wakeWordEnabled, setWakeWordEnabled 
     return () => {
       cancelled = true;
     };
-  }, [setWakeWordEnabled, setTheme]);
+  }, [setWakeWordEnabled, setTheme, booting]);
 
   const saveAssistantSettings = useCallback(async (overrides = {}) => {
     const payload = {

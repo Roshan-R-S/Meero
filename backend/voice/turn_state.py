@@ -8,10 +8,10 @@ the cancellation state; it never retries a command.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from enum import Enum
 import threading
 import time
+from dataclasses import dataclass, field
+from enum import Enum
 
 from core.action_result import CancellationToken
 
@@ -41,7 +41,11 @@ class VoiceTurn:
     def advance(self, stage: VoiceTurnStage) -> bool:
         """Move forward unless the turn has already been cancelled/completed."""
         with self._lock:
-            if self.stage in {VoiceTurnStage.CANCELLED, VoiceTurnStage.COMPLETED, VoiceTurnStage.FAILED}:
+            if self.stage in {
+                VoiceTurnStage.CANCELLED,
+                VoiceTurnStage.COMPLETED,
+                VoiceTurnStage.FAILED,
+            }:
                 return False
             self.stage = stage
             return True
@@ -77,11 +81,16 @@ class VoiceTurnRegistry:
                 # Only live turns are kept, so dropping the oldest completed
                 # record cannot revive or rerun a command.
                 completed = next(
-                    (candidate for candidate, turn in self._turns.items() if turn.stage in {
-                        VoiceTurnStage.COMPLETED,
-                        VoiceTurnStage.CANCELLED,
-                        VoiceTurnStage.FAILED,
-                    }),
+                    (
+                        candidate
+                        for candidate, turn in self._turns.items()
+                        if turn.stage
+                        in {
+                            VoiceTurnStage.COMPLETED,
+                            VoiceTurnStage.CANCELLED,
+                            VoiceTurnStage.FAILED,
+                        }
+                    ),
                     None,
                 )
                 if completed is not None:

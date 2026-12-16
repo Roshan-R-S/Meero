@@ -89,7 +89,7 @@ const useSpeechRecognition = (onResult, currentState, setState, onInterrupt = nu
       return;
     }
     restartWake(0);
-  });
+  }, [restartWake, wakeSourceRef, wakeWordEnabled]);
   const startActiveListening = useCallback(() => {
     if (!recRef.current || !wakeSourceRef.current) return;
     logger.log("[Wake] Starting ACTIVE listening (Continued Conversation)");

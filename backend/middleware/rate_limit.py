@@ -13,9 +13,9 @@ import config
 logger = logging.getLogger(__name__)
 
 try:
+    import redis.asyncio as redis
     from fastapi_limiter import FastAPILimiter
     from fastapi_limiter.depends import RateLimiter
-    import redis.asyncio as redis
 except Exception:
     FastAPILimiter = None
     RateLimiter = None

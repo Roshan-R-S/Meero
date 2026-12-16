@@ -3,19 +3,18 @@
 from __future__ import annotations
 
 import base64
-from queue import Empty, Queue
 import re
 import threading
 import time
+from queue import Empty, Queue
 from typing import Callable, Iterator
 
 from backend.schemas import CommandOutcome
 from core.action_result import ActionStatus, CancellationToken
-from nlu.normalizer import normalize_text
+from nlu.normalizer import CANCEL_WORDS, CONFIRM_WORDS, normalize_text
 
-
-_YES = {"yes", "y", "yeah", "yep", "ok", "okay", "confirm", "proceed", "do it"}
-_NO = {"no", "n", "nope", "cancel", "stop", "do not", "don t"}
+_YES = CONFIRM_WORDS
+_NO = CANCEL_WORDS
 
 
 def _cancelled_outcome() -> CommandOutcome:
@@ -27,7 +26,9 @@ def _cancelled_outcome() -> CommandOutcome:
     )
 
 
-def _confirmation_outcome(transcript: str, pending_command: str | None) -> tuple[CommandOutcome | None, bool]:
+def _confirmation_outcome(
+    transcript: str, pending_command: str | None
+) -> tuple[CommandOutcome | None, bool]:
     if not pending_command:
         return None, False
     normalized = normalize_text(transcript)
@@ -132,7 +133,11 @@ def execute_conversational_stream(
     cancellation_token = cancellation_token or CancellationToken()
     started = time.perf_counter()
     if cancellation_token.is_cancelled():
-        yield {"type": "text_final", "response": "Voice turn cancelled.", "action_status": "cancelled"}
+        yield {
+            "type": "text_final",
+            "response": "Voice turn cancelled.",
+            "action_status": "cancelled",
+        }
         yield {"type": "done"}
         return
 
@@ -145,7 +150,12 @@ def execute_conversational_stream(
     stt_latency = pipeline._elapsed_ms(stt_started)
     yield {
         "type": "trace",
-        **pipeline._trace_step("stt", "selected", provider=getattr(pipeline.stt, "provider", "unknown"), latency_ms=stt_latency),
+        **pipeline._trace_step(
+            "stt",
+            "selected",
+            provider=getattr(pipeline.stt, "provider", "unknown"),
+            latency_ms=stt_latency,
+        ),
     }
     if not transcript.strip():
         yield {"type": "error", "message": "No speech was recognized"}
@@ -153,7 +163,12 @@ def execute_conversational_stream(
     yield {"type": "transcript", "text": transcript}
 
     if cancellation_token.is_cancelled():
-        yield {"type": "text_final", "transcript": transcript, "response": "Voice turn cancelled.", "action_status": "cancelled"}
+        yield {
+            "type": "text_final",
+            "transcript": transcript,
+            "response": "Voice turn cancelled.",
+            "action_status": "cancelled",
+        }
         yield {"type": "done"}
         return
 
@@ -178,7 +193,9 @@ def execute_conversational_stream(
     first_audio_emitted = False
 
     if outcome is None:
-        for kind, value in _command_events(command_fn, transcript, command_kwargs, cancellation_token):
+        for kind, value in _command_events(
+            command_fn, transcript, command_kwargs, cancellation_token
+        ):
             if kind == "error":
                 yield {"type": "error", "message": "Local command execution failed"}
                 return
@@ -196,7 +213,9 @@ def execute_conversational_stream(
                 first_text_emitted = True
                 yield {
                     "type": "trace",
-                    **pipeline._trace_step("turn", "first_text", latency_ms=pipeline._elapsed_ms(started)),
+                    **pipeline._trace_step(
+                        "turn", "first_text", latency_ms=pipeline._elapsed_ms(started)
+                    ),
                 }
             pending_text += delta
             sentences, pending_text = _completed_sentences(pending_text)
@@ -221,12 +240,18 @@ def execute_conversational_stream(
                     first_audio_emitted = True
                     yield {
                         "type": "trace",
-                        **pipeline._trace_step("turn", "first_audio", latency_ms=pipeline._elapsed_ms(started)),
+                        **pipeline._trace_step(
+                            "turn", "first_audio", latency_ms=pipeline._elapsed_ms(started)
+                        ),
                     }
 
     if outcome is None:
-        outcome = _cancelled_outcome() if cancellation_token.is_cancelled() else CommandOutcome(
-            "I am unable to process that request.", "failed", metadata={"engine": "voice_turn"}
+        outcome = (
+            _cancelled_outcome()
+            if cancellation_token.is_cancelled()
+            else CommandOutcome(
+                "I am unable to process that request.", "failed", metadata={"engine": "voice_turn"}
+            )
         )
 
     for step in outcome.metadata.get("decision_trace", []):
@@ -238,6 +263,7 @@ def execute_conversational_stream(
         "action_status": outcome.action_status,
         "sentiment": getattr(outcome, "sentiment", "neutral"),
         "pending_command": outcome.pending_command,
+        "suggested_action": outcome.suggested_action,
         "metadata": outcome.metadata,
     }
 
@@ -269,7 +295,12 @@ def execute_conversational_stream(
                     emitted_audio = True
                     if not first_audio_emitted:
                         first_audio_emitted = True
-                        yield {"type": "trace", **pipeline._trace_step("turn", "first_audio", latency_ms=pipeline._elapsed_ms(started))}
+                        yield {
+                            "type": "trace",
+                            **pipeline._trace_step(
+                                "turn", "first_audio", latency_ms=pipeline._elapsed_ms(started)
+                            ),
+                        }
             else:
                 chunk_audio, provider = pipeline.synthesize_with_provider(text)
                 yield {
@@ -284,11 +315,27 @@ def execute_conversational_stream(
                 emitted_audio = True
                 if not first_audio_emitted:
                     first_audio_emitted = True
-                    yield {"type": "trace", **pipeline._trace_step("turn", "first_audio", latency_ms=pipeline._elapsed_ms(started))}
+                    yield {
+                        "type": "trace",
+                        **pipeline._trace_step(
+                            "turn", "first_audio", latency_ms=pipeline._elapsed_ms(started)
+                        ),
+                    }
         except Exception:
-            yield {"type": "trace", **pipeline._trace_step("tts", "unavailable", reason="provider_unavailable", latency_ms=pipeline._elapsed_ms(tts_started))}
+            yield {
+                "type": "trace",
+                **pipeline._trace_step(
+                    "tts",
+                    "unavailable",
+                    reason="provider_unavailable",
+                    latency_ms=pipeline._elapsed_ms(tts_started),
+                ),
+            }
             break
 
     if emitted_audio:
-        yield {"type": "trace", **pipeline._trace_step("tts", "selected", latency_ms=pipeline._elapsed_ms(tts_started))}
+        yield {
+            "type": "trace",
+            **pipeline._trace_step("tts", "selected", latency_ms=pipeline._elapsed_ms(tts_started)),
+        }
     yield {"type": "done"}

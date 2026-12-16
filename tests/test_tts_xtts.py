@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
 import pytest
 
 import config
@@ -37,7 +38,9 @@ def test_xtts_synthesis_with_mock(monkeypatch, tmp_path):
         assert isinstance(speaker_wav, list)
         assert len(speaker_wav) >= 2
         # Write dummy WAV bytes
-        Path(file_path).write_bytes(b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00data\x00\x00\x00\x00")
+        Path(file_path).write_bytes(
+            b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00data\x00\x00\x00\x00"
+        )
 
     mock_tts_instance.tts_to_file = fake_tts_to_file
 

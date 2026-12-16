@@ -1,59 +1,116 @@
 import { AnimatePresence } from "framer-motion";
 import { MessagesSquare, Settings } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { getModelStatus, sendCommand } from "./api";
-import AssistantOrb from "./components/AssistantOrb";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Background from "./components/Background";
 import ConfirmationCard from "./components/ConfirmationCard";
 import ErrorBoundary from "./components/ErrorBoundary";
 import HistoryPanel from "./components/HistoryPanel";
 import HologramOverlay from "./components/HologramOverlay";
+import LoginModal from "./components/LoginModal";
 import SettingsPanel from "./components/SettingsPanel";
 import StatusBanner from "./components/StatusBanner";
+import SubtitleBar from "./components/SubtitleBar";
 import VoiceControls from "./components/VoiceControls";
-import useHealthSettings from "./hooks/useHealthSettings";
-import useLocalWakeWord from "./hooks/useLocalWakeWord";
+import useBootstrapController from "./hooks/useBootstrapController";
+import useConversationController from "./hooks/useConversationController";
 import useMessages from "./hooks/useMessages";
-import useSpeechRecognition from "./hooks/useSpeechRecognition";
-import useSpeechSynthesis from "./hooks/useSpeechSynthesis";
 import { useTheme } from "./hooks/useTheme";
-import useVoicePipeline from "./hooks/useVoicePipeline";
+import useVoiceController from "./hooks/useVoiceController";
 import useVoiceTurnMachine from "./hooks/useVoiceTurnMachine";
 import "./index.css";
-import {
-  playConfirmationRequired,
-  playError,
-  playProcessing,
-  playStartup,
-  playSuccess,
-} from "./utils/sound";
-import { browserSpeechRecognitionSupported } from "./utils/speechSupport";
+import { playStartup } from "./utils/sound";
+
+const AssistantOrb = lazy(() => import("./components/AssistantOrb"));
 
 function App() {
   const { theme } = useTheme();
   const { state, setState, interrupt: interruptVoiceState } = useVoiceTurnMachine();
-  const [sentiment, setSentiment] = useState("neutral"); // neutral, positive, negative
-  const [pendingConfirmationCommand, setPendingConfirmationCommand] = useState(null);
-  const [pendingApprovalToken, setPendingApprovalToken] = useState(null);
-  const [confirmationSubmitting, setConfirmationSubmitting] = useState(false);
-  const [typedCommand, setTypedCommand] = useState("");
-  const [statusNotice, setStatusNotice] = useState("");
-  const [lastMetadata, setLastMetadata] = useState(null);
-  const browserWakeSourceRef = useRef(false);
-  const statusNoticeTimerRef = useRef(null);
   const { messages, addMessages, clearMessages } = useMessages();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyMobileOpen, setHistoryMobileOpen] = useState(false);
+  const speakRef = useRef(null);
+  const {
+    confirmationSubmitting,
+    handleCommand,
+    handleConfirmation,
+    handleLocalVoiceResult,
+    handlePartialVoiceText,
+    handleTypedSubmit,
+    lastMetadata,
+    pendingApprovalToken,
+    pendingConfirmationCommand,
+    sentiment,
+    setStatusNotice,
+    setTypedCommand,
+    showTransientStatusNotice,
+    statusNotice,
+    streamingResponse,
+    typedCommand,
+  } = useConversationController({ addMessages, setState, speakRef });
 
-  // -- BOOT SEQUENCE STATE --
-  const [booting, setBooting] = useState(true);
-  const [bootError, setBootError] = useState(false);
-  const [bootRetryKey, setBootRetryKey] = useState(0);
-  const [loadingText, setLoadingText] = useState("INITIALIZING SYSTEM CORE...");
-  const [serverReachable, setServerReachable] = useState(true);
-  const [ggufMissing, setGgufMissing] = useState(false);
-  const [modelStatus, setModelStatus] = useState(null);
-  const bootPollingPausedRef = useRef(false);
+  const {
+    authRequired,
+    booting,
+    bootError,
+    loadingText,
+    serverReachable,
+    ggufMissing,
+    modelStatus,
+    bootProgress,
+    retryConnection,
+    enterLimitedMode,
+    continueWithoutLlm,
+  } = useBootstrapController();
+
+  const {
+    apiHealth,
+    ariaResponse,
+    browserSpeechFallbackEnabled,
+    isConversing,
+    lastHealthCheckedAt,
+    localRecording,
+    localVoiceAvailable,
+    localVoiceEnabled,
+    localVoiceError,
+    localVoiceProcessing,
+    localWakeAvailable,
+    micEnabled,
+    micEnergyLevel,
+    recognitionError,
+    refreshHealth,
+    saveAssistantSettings,
+    setAriaResponse,
+    setBrowserSpeechFallbackEnabled,
+    setLocalVoiceEnabled,
+    setMicEnabled,
+    setShowHistory,
+    setTextInputEnabled,
+    setTextOutputEnabled,
+    setVoicePitch,
+    setVoiceRate,
+    setWakeWordEnabled,
+    showHistory,
+    speechSupported,
+    textInputEnabled,
+    textOutputEnabled,
+    toggleListen,
+    toggleLocalRecording,
+    vadReady,
+    voicePitch,
+    voiceRate,
+    wakeWordEnabled,
+  } = useVoiceController({
+    booting,
+    handleCommand,
+    handleLocalVoiceResult,
+    handlePartialVoiceText,
+    interruptVoiceState,
+    modelStatus,
+    pendingApprovalToken,
+    setState,
+    speakRef,
+    state,
+  });
 
   useEffect(() => {
     const storage = typeof window !== "undefined" ? window.localStorage : null;
@@ -73,132 +130,8 @@ function App() {
     };
   }, []);
 
-  useEffect(() => {
-    let polling = true;
-    let failedChecks = 0;
-    bootPollingPausedRef.current = false;
-    
-    let interval = null;
-    const checkStatus = async () => {
-      if (!polling || bootPollingPausedRef.current) return;
-      const status = await getModelStatus();
-      if (!polling) return;
-
-      if (!status) {
-        failedChecks += 1;
-        if (failedChecks >= 3) {
-          setBootError(true);
-          bootPollingPausedRef.current = true;
-          if (interval) clearInterval(interval);
-        }
-        return;
-      }
-      failedChecks = 0;
-      bootPollingPausedRef.current = false;
-      setBootError(false);
-      setModelStatus(status);
-      
-      const nnLoaded = !status.neural_net?.enabled || status.neural_net?.loaded;
-      const ggufLoaded = !status.gguf_llm?.enabled || status.gguf_llm?.loaded;
-
-      if (status.gguf_llm?.status === "missing") {
-        setGgufMissing(true);
-      }
-
-      if (!nnLoaded && !ggufLoaded) {
-        setLoadingText("LOADING NEURAL NET & GGUF MODEL...");
-      } else if (!nnLoaded) {
-        setLoadingText("LOADING NEURAL NET...");
-      } else if (!ggufLoaded) {
-        if (status.gguf_llm?.status === "missing") {
-          setLoadingText("GGUF MODEL MISSING...");
-        } else {
-          setLoadingText("LOADING GGUF MODEL...");
-        }
-      }
-
-      // If missing GGUF, we stay on boot screen until user decides to bypass.
-      // The bypass sets ggufLoaded artificially or disables it.
-      if (nnLoaded && ggufLoaded) {
-        setBooting(false);
-        polling = false;
-        if (interval) clearInterval(interval);
-      }
-    };
-
-    // Initial check
-    checkStatus();
-
-    // Poll every 2 seconds during boot only
-    interval = setInterval(checkStatus, 2000);
-
-    return () => {
-      polling = false;
-      if (interval) clearInterval(interval);
-    };
-  }, [bootRetryKey]);
-
   // -- SPEECH HOOKS --
   // Refs to break circular dependency: handleCommand → speak → recognition
-  const speakRef = useRef(null);
-  const cancelSpeechRef = useRef(null);
-  const handleCommandRef = useRef(null);
-  const interruptTurnRef = useRef(() => {});
-
-  const {
-    isConversing,
-    isConversingRef,
-    toggleListen,
-    recognitionRef,
-    wakeWordEnabled,
-    setWakeWordEnabled,
-    startActiveListening,
-    recognitionError,
-  } = useSpeechRecognition(
-    (text) => handleCommandRef.current(text),
-    state,
-    setState,
-    () => {
-      cancelSpeechRef.current?.();
-      interruptTurnRef.current?.();
-    },
-    { wakeSourceRef: browserWakeSourceRef },
-  );
-
-  // Feature-detect Web Speech API availability so we can give feedback
-  const speechSupported = browserSpeechRecognitionSupported();
-
-  const {
-    apiHealth,
-    lastHealthCheckedAt,
-    refreshHealth,
-    saveAssistantSettings,
-    voicePitch,
-    setVoicePitch,
-    voiceRate,
-    setVoiceRate,
-    micEnabled,
-    setMicEnabled,
-    textOutputEnabled,
-    setTextOutputEnabled,
-    showHistory,
-    setShowHistory,
-    textInputEnabled,
-    setTextInputEnabled,
-    localVoiceEnabled,
-    setLocalVoiceEnabled,
-    browserSpeechFallbackEnabled,
-    setBrowserSpeechFallbackEnabled,
-  } = useHealthSettings({ wakeWordEnabled, setWakeWordEnabled });
-
-  useEffect(() => {
-    const handler = (e) => {
-      try { setServerReachable(Boolean(e.detail?.reachable)); } catch { setServerReachable(false); }
-    };
-    window.addEventListener('meero:server-reachable', handler);
-    return () => window.removeEventListener('meero:server-reachable', handler);
-  }, []);
-
   const tryReconnect = useCallback(async () => {
     // Trigger a health refresh which will also emit reachable events
     try { await refreshHealth(); } catch { /* ignore */ }
@@ -214,199 +147,7 @@ function App() {
     } catch {
       setStatusNotice("Could not copy response.");
     }
-  }, []);
-
-  const showTransientStatusNotice = useCallback((message) => {
-    clearTimeout(statusNoticeTimerRef.current);
-    setStatusNotice(message);
-    if (!message) return;
-    statusNoticeTimerRef.current = setTimeout(() => {
-      setStatusNotice("");
-    }, 5000);
-  }, []);
-
-  const { speak, cancel: cancelSpeech } = useSpeechSynthesis(
-    setState,
-    useCallback(() => {
-      // Determine what to do after speaking
-      if (isConversingRef.current) {
-        // Manual mode: plain restart
-        setTimeout(() => {
-          try {
-            recognitionRef.current.start();
-          } catch {
-            /* */
-          }
-        }, 150);
-      } else if (wakeWordEnabled && browserWakeSourceRef.current) {
-        // Browser fallback only; local wake detection owns the native loop.
-        startActiveListening();
-      }
-    }, [
-      wakeWordEnabled,
-      startActiveListening,
-      isConversingRef,
-      recognitionRef,
-    ]),
-    { rate: voiceRate, pitch: voicePitch },
-    localVoiceEnabled,
-  );
-
-  const handleCommand = useCallback(async (text, options = null) => {
-    if (!text.trim()) return;
-    setStatusNotice("");
-    const userText = text.trim();
-
-    const normalized = userText.toLowerCase();
-    const yesWords = new Set(["yes", "y", "yeah", "yep", "ok", "okay", "confirm", "proceed", "do it"]);
-    const noWords = new Set(["no", "n", "nope", "cancel", "stop", "don't", "do not"]);
-
-    if (pendingApprovalToken) {
-      if (yesWords.has(normalized)) {
-        if (confirmationSubmitting) return;
-        setConfirmationSubmitting(true);
-        setState("processing");
-        playProcessing();
-        const confirmPayload = { approvalToken: pendingApprovalToken };
-        if (options && options.mode) confirmPayload.mode = options.mode;
-        const confirmData = await sendCommand("yes", confirmPayload);
-        setConfirmationSubmitting(false);
-        setPendingApprovalToken(null);
-        setPendingConfirmationCommand(null);
-        if (confirmData.sentiment) setSentiment(confirmData.sentiment);
-        if (["denied", "failed", "timed_out", "rate_limited"].includes(confirmData.action_status)) {
-          setStatusNotice(confirmData.response);
-        } else {
-          showTransientStatusNotice("Action confirmed.");
-        }
-        addMessages([
-          { role: "user", text: normalized },
-          { role: "assistant", text: confirmData.response },
-        ]);
-        speakRef.current(confirmData.response);
-        return;
-      }
-
-      if (noWords.has(normalized)) {
-        setPendingApprovalToken(null);
-        setPendingConfirmationCommand(null);
-        setStatusNotice("Action cancelled.");
-        speakRef.current("Action cancelled.");
-        return;
-      }
-
-      setStatusNotice("Please answer yes or no.");
-      speakRef.current("Please say yes to continue or no to cancel.");
-      return;
-    }
-
-    setState("processing");
-    playProcessing();
-
-    const data = options ? await sendCommand(userText, options) : await sendCommand(userText);
-    if (data.metadata) setLastMetadata(data.metadata);
-    if (data.action_status === "confirmation_required" && data.approval_token) {
-      setPendingApprovalToken(data.approval_token);
-      setPendingConfirmationCommand(userText);
-      playConfirmationRequired();
-    } else if (["denied", "failed", "timed_out", "rate_limited"].includes(data.action_status)) {
-      playError();
-      setStatusNotice(data.response);
-    } else {
-      playSuccess();
-    }
-    if (data.sentiment) setSentiment(data.sentiment);
-    addMessages([
-      { role: "user", text: userText },
-      { role: "assistant", text: data.response },
-    ]);
-    speakRef.current(data.response);
-  }, [addMessages, confirmationSubmitting, pendingApprovalToken, setState, showTransientStatusNotice]);
-
-  const handleLocalVoiceResult = useCallback(async (data) => {
-    if (data.metadata) setLastMetadata(data.metadata);
-    if (data.action_status === "confirmation_required" && data.approval_token) {
-      setPendingApprovalToken(data.approval_token);
-      setPendingConfirmationCommand(data.transcript || "this action");
-      playConfirmationRequired();
-    } else if (data.action_status !== "confirmation_required") {
-      setPendingApprovalToken(null);
-      setPendingConfirmationCommand(null);
-    }
-    if (data.sentiment) setSentiment(data.sentiment);
-    if (["denied", "failed", "timed_out", "rate_limited", "cancelled"].includes(data.action_status)) {
-      playError();
-      setStatusNotice(data.response);
-    } else if (data.response) {
-      playSuccess();
-      showTransientStatusNotice(data.response);
-    }
-    const nextMessages = [
-      { role: "user", text: data.transcript || "Voice command" },
-      { role: "assistant", text: data.response },
-    ];
-    addMessages(nextMessages);
-    if (!data.streaming) {
-      setState(data.audio_base64 ? "speaking" : "idle");
-    }
-  }, [addMessages, setState, showTransientStatusNotice]);
-
-  const {
-    recording: localRecording,
-    processing: localVoiceProcessing,
-    error: localVoiceError,
-    supported: localCaptureSupported,
-    toggleRecording: toggleLocalRecording,
-    startListening: startLocalVoiceListening,
-    cancelTurn: cancelLocalVoiceTurn,
-    micEnergyLevel,
-    vadReady,
-  } = useVoicePipeline({
-    onResult: handleLocalVoiceResult,
-    approvalToken: pendingApprovalToken,
-    setState,
-  });
-  const localVoiceAvailable = Boolean(
-    localVoiceEnabled && modelStatus?.voice?.stt?.available && localCaptureSupported,
-  );
-  const localWakeAvailable = Boolean(localVoiceAvailable && modelStatus?.voice?.wake_word?.available);
-
-  const handleLocalWake = useCallback(() => {
-    cancelSpeechRef.current?.();
-    void (async () => {
-      await cancelLocalVoiceTurn({ cancelRecording: false });
-      await startLocalVoiceListening();
-    })();
-  }, [cancelLocalVoiceTurn, startLocalVoiceListening]);
-
-  useLocalWakeWord({
-    enabled: wakeWordEnabled && localWakeAvailable && !localRecording && state !== "listening",
-    onWake: handleLocalWake,
-  });
-
-  useEffect(() => {
-    interruptTurnRef.current = () => {
-      void cancelLocalVoiceTurn();
-      interruptVoiceState();
-    };
-    return () => { interruptTurnRef.current = () => {}; };
-  }, [cancelLocalVoiceTurn, interruptVoiceState]);
-
-  useLayoutEffect(() => {
-    browserWakeSourceRef.current = Boolean(browserSpeechFallbackEnabled && !localWakeAvailable);
-  }, [browserSpeechFallbackEnabled, localWakeAvailable]);
-
-  const handleTypedSubmit = useCallback((event) => {
-    event.preventDefault();
-    const command = typedCommand.trim();
-    if (!command) return;
-    setTypedCommand("");
-    handleCommand(command);
-  }, [typedCommand, handleCommand]);
-
-  const handleConfirmation = useCallback((confirmed) => {
-    handleCommand(confirmed ? "yes" : "no");
-  }, [handleCommand]);
+  }, [setStatusNotice]);
 
   const handleClearMessages = useCallback(() => {
     setHistoryMobileOpen(false);
@@ -417,28 +158,6 @@ function App() {
     setShowHistory(show);
     if (!show) setHistoryMobileOpen(false);
   }, [setShowHistory]);
-
-  // Keep refs in sync (must be in effect, not during render)
-  const [ariaResponse, setAriaResponse] = useState("");
-
-  useEffect(() => {
-    // Wrap speak to also update an aria-live region for screen readers
-    speakRef.current = (text) => {
-      try {
-        setAriaResponse(text);
-        setTimeout(() => setAriaResponse(""), 150);
-      } catch {
-        // Ignore aria-live update failures.
-      }
-      speak(text);
-    };
-    cancelSpeechRef.current = cancelSpeech;
-    handleCommandRef.current = handleCommand;
-  }, [speak, cancelSpeech, handleCommand]);
-
-  useEffect(() => {
-    return () => clearTimeout(statusNoticeTimerRef.current);
-  }, []);
 
   const handleSettingsSave = useCallback(async (overrides) => {
     const validOverrides =
@@ -451,16 +170,7 @@ function App() {
     } else {
       setStatusNotice("Could not save settings.");
     }
-  }, [saveAssistantSettings, showTransientStatusNotice]);
-
-
-  const bootProgress = (() => {
-    if (!modelStatus) return 25;
-    let score = 25;
-    if (modelStatus.neural_net?.loaded) score += 35;
-    if (modelStatus.gguf_llm?.loaded || modelStatus.gguf_llm?.status === "missing") score += 40;
-    return score;
-  })();
+  }, [saveAssistantSettings, setStatusNotice, showTransientStatusNotice]);
 
   if (booting) {
     return (
@@ -502,7 +212,7 @@ function App() {
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setBooting(false)}
+                onClick={enterLimitedMode}
                 className="rounded-lg border px-3 py-2 text-xs transition hover:brightness-125"
                 style={{ borderColor: "var(--th-border)", color: "var(--th-text)" }}
               >
@@ -510,12 +220,7 @@ function App() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setBootError(false);
-                  bootPollingPausedRef.current = false;
-                  setLoadingText("RECONNECTING TO LOCAL SERVER...");
-                  setBootRetryKey((value) => value + 1);
-                }}
+                onClick={retryConnection}
                 className="rounded-lg px-3 py-2 text-xs font-semibold text-black transition hover:brightness-110 active:scale-95"
                 style={{ background: "var(--th-primary)" }}
               >
@@ -530,16 +235,14 @@ function App() {
               GGUF Model file could not be found locally.
             </div>
             <button
-              onClick={() => {
-                setGgufMissing(false);
-                setBooting(false);
-              }}
+              onClick={continueWithoutLlm}
               className="px-6 py-2 border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-black transition-colors uppercase tracking-widest font-bold"
             >
               Continue without LLM
             </button>
           </div>
         )}
+        <LoginModal open={authRequired} onSuccess={retryConnection} />
       </div>
     );
   }
@@ -599,6 +302,8 @@ function App() {
             key="settings-panel"
             apiHealth={apiHealth}
             lastHealthCheckedAt={lastHealthCheckedAt}
+            localWakeAvailable={localWakeAvailable}
+            modelStatus={modelStatus}
             onClose={() => setSettingsOpen(false)}
             onRefreshHealth={refreshHealth}
             onSave={handleSettingsSave}
@@ -624,7 +329,6 @@ function App() {
         )}
       </AnimatePresence>
 
-
       <ConfirmationCard
         key={pendingApprovalToken || "confirmation"}
         command={pendingConfirmationCommand}
@@ -633,7 +337,6 @@ function App() {
         onConfirm={() => handleConfirmation(true)}
         onAnnounce={setAriaResponse}
       />
-
 
       {/* Tactical Center */}
       <div className="w-full max-w-lg flex flex-col items-center justify-center min-h-[calc(100dvh-2rem)] md:min-h-0 gap-4 px-4 py-8 pb-[env(safe-area-inset-bottom,1rem)] relative z-10">
@@ -653,9 +356,18 @@ function App() {
         {/* Visualizer - Center Stage */}
         <div className="flex-1 flex items-center justify-center w-full min-h-[260px] max-h-[440px] relative z-20">
           <ErrorBoundary>
-            <AssistantOrb state={state} sentiment={sentiment} micEnergyLevel={micEnergyLevel} />
+            <Suspense fallback={<div className="h-[260px] w-full" aria-label="Loading visualizer" />}>
+              <AssistantOrb state={state} sentiment={sentiment} micEnergyLevel={micEnergyLevel} />
+            </Suspense>
           </ErrorBoundary>
         </div>
+
+        <SubtitleBar
+          messages={messages}
+          enabled={textOutputEnabled}
+          assistantName={theme.assistantName || "MEERO"}
+          streamingText={streamingResponse}
+        />
 
         <VoiceControls
           browserFallbackEnabled={browserSpeechFallbackEnabled}
@@ -684,18 +396,23 @@ function App() {
         className="hidden md:flex absolute bottom-12 flex-col items-center gap-1 font-mono text-[10px] tracking-widest uppercase transition-colors pointer-events-none z-10"
         style={{ color: "var(--th-text-dim)" }}
       >
-        <span>{wakeWordEnabled ? "● WAKE ACTIVE" : `${state.toUpperCase()} MODE`}</span>
+        <span>
+          {wakeWordEnabled && (localWakeAvailable || browserSpeechFallbackEnabled)
+            ? "● WAKE ACTIVE"
+            : `${state.toUpperCase()} MODE`}
+        </span>
         {isConversing && (
           <span className="animate-pulse" style={{ color: "var(--th-primary)" }}>
             ● CONTINUOUS LOOP
           </span>
         )}
-        {wakeWordEnabled && (
+        {wakeWordEnabled && (localWakeAvailable || browserSpeechFallbackEnabled) && (
           <span className="text-emerald-400 animate-pulse">
-            ● LISTENING FOR &quot;HEY MEERO&quot;
+            ● LISTENING FOR WAKE WORD
           </span>
         )}
       </div>
+      <LoginModal open={authRequired} onSuccess={retryConnection} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Generate intent training augmentations from local GGUF teacher models."""
+
 from __future__ import annotations
 
 import copy
@@ -94,13 +95,19 @@ def _load_teacher_model(model_path: Path):
     except Exception:
         GPT4All = None
 
-    use_llama_cpp_first = ("mistral" in model_name.lower() or "qwen" in model_name.lower() or "phi" in model_name.lower())
+    use_llama_cpp_first = (
+        "mistral" in model_name.lower()
+        or "qwen" in model_name.lower()
+        or "phi" in model_name.lower()
+    )
 
     if not use_llama_cpp_first and GPT4All is not None:
         try:
             device = os.environ.get("LLM_DEVICE", "gpu")
             logger.info("Trying GPT4All for teacher model: %s on %s", model_path, device)
-            g = GPT4All(model_name=model_name, model_path=model_dir, allow_download=False, device=device)
+            g = GPT4All(
+                model_name=model_name, model_path=model_dir, allow_download=False, device=device
+            )
 
             class _G4W:
                 def __init__(self, impl):
@@ -108,7 +115,9 @@ def _load_teacher_model(model_path: Path):
 
                 def generate(self, prompt, max_tokens=None, temp=None):
                     try:
-                        return self.impl.generate(prompt, max_tokens=max_tokens or 256, temp=temp or 0.7)
+                        return self.impl.generate(
+                            prompt, max_tokens=max_tokens or 256, temp=temp or 0.7
+                        )
                     except TypeError:
                         # Some GPT4All versions accept different args
                         return self.impl.generate(prompt)
@@ -121,7 +130,9 @@ def _load_teacher_model(model_path: Path):
     try:
         from llama_cpp import Llama  # type: ignore
     except Exception as exc:
-        raise RuntimeError("Neither gpt4all nor llama_cpp are available to run teacher models") from exc
+        raise RuntimeError(
+            "Neither gpt4all nor llama_cpp are available to run teacher models"
+        ) from exc
 
     device = os.environ.get("LLM_DEVICE", "gpu")
     n_gpu = -1 if device == "gpu" else 0
@@ -135,17 +146,19 @@ def _load_teacher_model(model_path: Path):
         def generate(self, prompt, max_tokens=None, temp=None):
             # llama_cpp Llama is callable and returns a dict with 'choices'
             try:
-                resp = self.impl(prompt=prompt, max_tokens=(max_tokens or 256), temperature=(temp or 0.7))
+                resp = self.impl(
+                    prompt=prompt, max_tokens=(max_tokens or 256), temperature=(temp or 0.7)
+                )
                 # Newer versions return {'choices': [{'text': ...}]}
-                if isinstance(resp, dict) and resp.get('choices'):
-                    return resp['choices'][0].get('text', '')
+                if isinstance(resp, dict) and resp.get("choices"):
+                    return resp["choices"][0].get("text", "")
                 # Older interfaces may return a string
                 return str(resp)
             except Exception:
                 # As a last resort, try a simple call
                 out = self.impl(prompt)
-                if isinstance(out, dict) and out.get('choices'):
-                    return out['choices'][0].get('text', '')
+                if isinstance(out, dict) and out.get("choices"):
+                    return out["choices"][0].get("text", "")
                 return str(out)
 
     return _LlamaW(llm)
@@ -224,7 +237,9 @@ def augment_intents_with_teachers(
     return augmented, manifest
 
 
-def write_augmented_intents(output_path: str | os.PathLike[str], intents_obj: dict, manifest: dict) -> tuple[str, str]:
+def write_augmented_intents(
+    output_path: str | os.PathLike[str], intents_obj: dict, manifest: dict
+) -> tuple[str, str]:
     output_path = str(output_path)
     manifest_path = f"{output_path}.manifest.json"
     Path(output_path).write_text(json.dumps(intents_obj, indent=2), encoding="utf-8")

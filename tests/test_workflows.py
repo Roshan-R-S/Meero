@@ -16,4 +16,4 @@ def test_model_workflows_use_full_training_default():
     assert "MODEL_EPOCHS: ${{ vars.MODEL_EPOCHS || '100' }}" in eval_workflow
 
     publish_workflow = workflow_paths[1].read_text(encoding="utf-8")
-    assert 'MODEL_EPOCHS:-100' in publish_workflow
+    assert "MODEL_EPOCHS:-100" in publish_workflow

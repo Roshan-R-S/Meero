@@ -78,6 +78,7 @@ export default function useAudioRecorder() {
   const hasVoiceRef = useRef(false);
   const lastVoiceAtRef = useRef(0);
   const stoppingRef = useRef(false);
+  const lastEnergyUpdateRef = useRef(0);
 
   // VAD integration — optional; when provided, replaces RMS heuristic
   const processAudioChunkRef = useRef(null); // (samples: Float32Array) => Promise<number|null>
@@ -115,9 +116,9 @@ export default function useAudioRecorder() {
   }, [cleanup]);
 
   const stopRecording = useCallback(async () => {
-    if (!recording) throw new Error("Recorder is not active.");
+    if (!streamRef.current && !contextRef.current) throw new Error("Recorder is not active.");
     return finalizeRecording();
-  }, [finalizeRecording, recording]);
+  }, [finalizeRecording]);
 
   const startRecording = useCallback(async ({
     onStop,
@@ -152,18 +153,23 @@ export default function useAudioRecorder() {
 
       // Always compute RMS for mic energy visualization
       const rms = computeRms(input);
-      // Smooth energy level for visual display (clamp to 0–1)
-      setMicEnergyLevel((prev) => prev * 0.7 + Math.min(1, rms / 0.05) * 0.3);
+      const now = Date.now();
+      if (now - lastEnergyUpdateRef.current >= 150) {
+        lastEnergyUpdateRef.current = now;
+        // Smooth energy level for visual display (clamp to 0–1)
+        setMicEnergyLevel((prev) => prev * 0.7 + Math.min(1, rms / 0.05) * 0.3);
+      }
 
       if (stoppingRef.current) return;
-
-      const now = Date.now();
 
       if (usingVAD) {
         // ── VAD-based speech detection ──
         // Run async but don't await (fire-and-forget); we use the callback
         // to update state. stoppingRef guards against double-stop.
-        processAudioChunkRef.current?.(new Float32Array(input)).then((avgProb) => {
+        const vadSamples = context.sampleRate === 16000
+          ? new Float32Array(input)
+          : resample(input, context.sampleRate, 16000);
+        processAudioChunkRef.current?.(vadSamples).then((avgProb) => {
           if (stoppingRef.current) return;
 
           if (avgProb === null) {

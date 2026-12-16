@@ -11,28 +11,34 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
+import psutil
+import pyjokes
+import wikipedia
+
 import app_launcher
 import config
-import pyjokes
-import psutil
-import wikipedia
-from . import media_control
-from . import reminder_service
-from . import window_manager
+
+from . import media_control, reminder_service, window_manager
 from .action_result import (
     ACTION_CANCELLED_RESULT,
     ACTION_TIMEOUT_RESULT,
+    FALLBACK_RESULT,
     ActionCancelled,
     ActionResult,
     ActionStatus,
     CancellationToken,
-    FALLBACK_RESULT,
 )
-from .actions_routing import COMMAND_ROUTE_SPECS, match_any_phrase, match_regex
+from .actions_routing import (
+    COMMAND_ROUTE_SPECS,
+    CommandRouteSpec,
+    RouteMatch,
+    match_any_phrase,
+    match_regex,
+)
 
 logger = logging.getLogger(__name__)
 
-_CompiledRouteSpec = tuple[tuple[re.Pattern[str], ...] | None, str, str | None]
+_CompiledRouteSpec = tuple[tuple[re.Pattern[str], ...] | None, CommandRouteSpec]
 
 # Negative guards — queries containing these words are conceptual questions,
 # not desktop commands.  Used by _match_time, _match_volume, _match_schedule.
@@ -66,10 +72,6 @@ def start_file(path):
     os.startfile(path)
 
 
-_OPEN_VERBS = ("open", "launch", "start", "run")
-_CLOSE_VERBS = ("close", "kill", "stop", "quit", "exit")
-_OPEN_VERBS_RE = re.compile(r'\b(open|launch|start|run)\b', re.IGNORECASE)
-_CLOSE_VERBS_RE = re.compile(r'\b(close|kill|stop)\b', re.IGNORECASE)
 _CONFIRM_YES = ("yes", "y", "ok", "okay", "confirm", "proceed", "do it")
 _GREETING_RE = re.compile(
     r"^(hi+|hey+|hello+|yo+|hiya|what'?s up|sup|good morning|good afternoon|good evening)(\s+meero)?[.!?]*$",
@@ -109,9 +111,39 @@ _WEBSITES = {
     "geeksforgeeks": "https://www.geeksforgeeks.org",
 }
 
+_KNOWN_APP_ALIASES = {
+    "calculator",
+    "chrome",
+    "discord",
+    "edge",
+    "notepad",
+    "paint",
+    "settings",
+    "spotify",
+    "visual studio code",
+    "vscode",
+}
+
+_APP_COMMAND_RE = re.compile(
+    r"^(?:(?:please|can you|could you)\s+)?(?:open|launch|start|run)\s+(?:the\s+)?"
+    r"(?P<target>[a-z0-9][a-z0-9 ._+\-]{0,127}?)"
+    r"(?:\s+(?:application|app))?(?:\s+(?:for me|please))?[.!?]*$",
+    re.IGNORECASE,
+)
+_CLOSE_APP_COMMAND_RE = re.compile(
+    r"^(?:please\s+)?(?:close|kill|stop|quit)\s+(?:the\s+)?"
+    r"(?P<target>[a-z0-9][a-z0-9 ._+\-]{0,127}?)(?:\s+please)?[.!?]*$",
+    re.IGNORECASE,
+)
+_BROWSE_COMMAND_RE = re.compile(
+    r"^(?:please\s+)?(?:search(?:\s+for)?|google|browse(?:\s+for)?)\s+"
+    r"(?P<query>.+?)(?:\s+please)?[.!?]*$",
+    re.IGNORECASE,
+)
+
 
 _COMPILED_ROUTE_PATTERNS = {
-    spec.handler: tuple(re.compile(pattern, re.IGNORECASE) for pattern in spec.patterns)
+    spec.name: tuple(re.compile(pattern, re.IGNORECASE) for pattern in spec.patterns)
     for spec in COMMAND_ROUTE_SPECS
     if not spec.matcher
 }
@@ -131,12 +163,12 @@ class Actions:
         compiled: list[_CompiledRouteSpec] = []
         for spec in COMMAND_ROUTE_SPECS:
             if spec.matcher:
-                compiled.append((None, spec.handler, spec.matcher))
+                compiled.append((None, spec))
             else:
-                patterns = _COMPILED_ROUTE_PATTERNS.get(spec.handler) or tuple(
+                patterns = _COMPILED_ROUTE_PATTERNS.get(spec.name) or tuple(
                     re.compile(pattern, re.IGNORECASE) for pattern in spec.patterns
                 )
-                compiled.append((patterns, spec.handler, None))
+                compiled.append((patterns, spec))
         return compiled
 
     def _bind_cached_routes(self, cached_specs: list[_CompiledRouteSpec]):
@@ -171,23 +203,23 @@ class Actions:
         }
 
         routes = []
-        for patterns, handler_name, matcher_name in cached_specs:
-            if matcher_name:
-                matcher = getattr(self, matcher_name)
+        for patterns, spec in cached_specs:
+            if spec.matcher:
+                matcher = getattr(self, spec.matcher)
             else:
                 active_patterns = patterns or ()
 
                 def matcher(query, _patterns=active_patterns):
                     return any(p.search(query) for p in _patterns)
 
-            if handler_name in no_arg_handlers:
-                handler = no_arg_handlers[handler_name]
-            elif handler_name in query_handlers:
-                handler = query_handlers[handler_name]
+            if spec.handler in no_arg_handlers:
+                handler = no_arg_handlers[spec.handler]
+            elif spec.handler in query_handlers:
+                handler = query_handlers[spec.handler]
             else:
-                handler = getattr(self, handler_name)
+                handler = getattr(self, spec.handler)
 
-            routes.append((matcher, handler))
+            routes.append((spec, matcher, handler))
         return routes
 
     def _build_command_routes(self):
@@ -200,6 +232,156 @@ class Actions:
             return self._bind_cached_routes(Actions._ROUTE_CACHE)
 
     @staticmethod
+    def _website_target(query: str) -> tuple[str, str] | None:
+        for alias in sorted(_WEBSITES, key=len, reverse=True):
+            pattern = (
+                r"^(?:(?:please|can you|could you)\s+)?"
+                r"(?:open|visit|go\s+to|navigate\s+to)\s+(?:the\s+)?"
+                + re.escape(alias)
+                + r"(?:\s+(?:website|site))?(?:\s+(?:for me|please))?[.!?]*$"
+            )
+            if re.fullmatch(pattern, query, re.IGNORECASE):
+                return alias, _WEBSITES[alias]
+        return None
+
+    @staticmethod
+    def _social_target(query: str) -> tuple[str, str] | None:
+        for alias, url in sorted(config.SOCIAL_MEDIA_URLS.items(), key=lambda item: -len(item[0])):
+            pattern = (
+                r"^(?:(?:please|can you|could you)\s+)?"
+                r"(?:open|visit|go\s+to|navigate\s+to)\s+(?:the\s+)?"
+                + re.escape(alias)
+                + r"(?:\s+(?:website|site))?(?:\s+(?:for me|please))?[.!?]*$"
+            )
+            if re.fullmatch(pattern, query, re.IGNORECASE):
+                return alias, url
+        return None
+
+    @staticmethod
+    def _known_app_target(query: str, *, closing: bool = False) -> str | None:
+        match = (_CLOSE_APP_COMMAND_RE if closing else _APP_COMMAND_RE).fullmatch(query.strip())
+        if not match or _CONCEPT_EXCLUDE_RE.search(query):
+            return None
+        target = " ".join(match.group("target").lower().split())
+        setting = "APP_CLOSE_ALLOWLIST" if closing else "APP_LAUNCH_ALLOWLIST"
+        configured = {str(item).strip().lower() for item in getattr(config, setting, ()) if item}
+        known = configured | _KNOWN_APP_ALIASES
+        return target if target in known else None
+
+    def _route_arguments(self, spec: CommandRouteSpec, query: str) -> dict[str, object]:
+        if spec.name == "open_website":
+            target = self._website_target(query)
+            return {"site": target[0], "url": target[1]} if target else {}
+        if spec.name == "social_media":
+            target = self._social_target(query)
+            return {"site": target[0], "url": target[1]} if target else {}
+        if spec.name == "open_app":
+            target = self._known_app_target(query)
+            return {"target": target} if target else {}
+        if spec.name == "close_app":
+            target = self._known_app_target(query, closing=True)
+            return {"target": target} if target else {}
+        if spec.name == "browse":
+            match = _BROWSE_COMMAND_RE.fullmatch(query.strip())
+            return {"query": match.group("query").strip()} if match else {}
+        if spec.name == "play_youtube":
+            match = re.fullmatch(
+                r"(?:please\s+)?play\s+(?P<query>.+?)\s+(?:on\s+)?youtube[.!?]*",
+                query.strip(),
+                re.IGNORECASE,
+            )
+            return {"query": match.group("query").strip()} if match else {}
+        if spec.name == "new_tab_search":
+            search_term = self._new_tab_search_term(query)
+            return {"query": search_term} if search_term else {}
+        return {}
+
+    @staticmethod
+    def _new_tab_search_term(query: str) -> str | None:
+        normalized = query.replace("browser ", "")
+        if not Actions._match_regex(normalized, r"\bnew\s+tab\b"):
+            return None
+        match = re.search(r"(?:search for|search|google)\s+(.+)$", normalized, re.IGNORECASE)
+        if not match:
+            return None
+        term = match.group(1).strip()
+        return term or None
+
+    def match_route(self, query: str) -> RouteMatch | None:
+        """Return the first deterministic match and its validated captures."""
+        for spec, matcher, _handler in self._command_routes:
+            if not matcher(query):
+                continue
+            arguments = self._route_arguments(spec, query)
+            if (
+                spec.name
+                in {
+                    "open_website",
+                    "social_media",
+                    "open_app",
+                    "close_app",
+                    "browse",
+                    "play_youtube",
+                    "new_tab_search",
+                }
+                and not arguments
+            ):
+                continue
+            return RouteMatch(spec=spec, arguments=arguments)
+        return None
+
+    @staticmethod
+    def suggested_browser_action(route_match: RouteMatch) -> dict[str, str] | None:
+        if route_match.spec.name in {"open_website", "social_media"}:
+            url = str(route_match.arguments.get("url", ""))
+            label = str(route_match.arguments.get("site", "website")).title()
+        elif route_match.spec.name in {"browse", "new_tab_search"}:
+            query = str(route_match.arguments.get("query", "")).strip()
+            url = f"https://www.google.com/search?q={urllib.parse.quote_plus(query)}"
+            label = f"Search for {query}"
+        elif route_match.spec.name == "play_youtube":
+            query = str(route_match.arguments.get("query", "")).strip()
+            url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}"
+            label = f"Search YouTube for {query}"
+        else:
+            return None
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            return None
+        return {"type": "open_url", "url": url, "label": label}
+
+    def execute_route(
+        self,
+        route_match: RouteMatch,
+        query: str,
+        *,
+        input_func=None,
+        exit_func=None,
+    ):
+        handler = next(
+            handler
+            for spec, _matcher, handler in self._command_routes
+            if spec.name == route_match.spec.name
+        )
+        if route_match.spec.name == "open_website":
+            return self.open_website_target(
+                str(route_match.arguments["site"]), str(route_match.arguments["url"])
+            )
+        if route_match.spec.name == "social_media":
+            return self.open_website_target(
+                str(route_match.arguments["site"]), str(route_match.arguments["url"])
+            )
+        if route_match.spec.name == "open_app":
+            return self.open_app_target(str(route_match.arguments["target"]))
+        if route_match.spec.name == "close_app":
+            return self.close_app_target(str(route_match.arguments["target"]))
+        if route_match.spec.name == "browse":
+            return self.browse_target(str(route_match.arguments["query"]))
+        if route_match.spec.name == "play_youtube":
+            return self.play_youtube_target(str(route_match.arguments["query"]))
+        return self._invoke_route(handler, query, input_func=input_func, exit_func=exit_func)
+
+    @staticmethod
     def _match_any_phrase(q, phrases):
         return match_any_phrase(q, phrases)
 
@@ -209,7 +391,7 @@ class Actions:
 
     @staticmethod
     def _match_social_media(q):
-        return Actions._match_any_phrase(q, ('facebook', 'discord', 'whatsapp', 'instagram', 'youtube'))
+        return Actions._social_target(q) is not None
 
     @staticmethod
     def _match_greeting(q):
@@ -235,24 +417,19 @@ class Actions:
 
     @staticmethod
     def _match_open_website(q):
-        has_verb = any(v in q for v in ("open", "go to", "visit", "navigate to"))
-        has_site = any(site in q for site in _WEBSITES)
-        return has_verb and has_site
+        return Actions._website_target(q) is not None
 
     @staticmethod
     def _match_open_app(q):
-        return bool(_OPEN_VERBS_RE.search(q)) and not any(s in q for s in ('google', 'youtube', 'facebook', 'whatsapp', 'discord', 'instagram'))
+        return Actions._known_app_target(q) is not None
 
     @staticmethod
     def _match_close_app(q):
-        words = q.split()
-        has_close_verb = bool(_CLOSE_VERBS_RE.search(q))
-        has_target = len(words) >= 2
-        return has_close_verb and has_target
+        return Actions._known_app_target(q, closing=True) is not None
 
     @staticmethod
     def _match_browse(q):
-        return Actions._match_any_phrase(q, ("google", "edge", "search"))
+        return _BROWSE_COMMAND_RE.fullmatch(q.strip()) is not None
 
     @staticmethod
     def _match_system(q):
@@ -260,7 +437,9 @@ class Actions:
 
     @staticmethod
     def _match_weather(q):
-        return Actions._match_regex(q, r"\b(weather|temperature|forecast|climate|rain|raining|humidity|how hot|how cold)\b")
+        return Actions._match_regex(
+            q, r"\b(weather|temperature|forecast|climate|rain|raining|humidity|how hot|how cold)\b"
+        )
 
     @staticmethod
     def _match_wikipedia(q):
@@ -276,7 +455,13 @@ class Actions:
 
     @staticmethod
     def _match_play_youtube(q):
-        return Actions._match_regex(q, r"\bplay\b.*\byoutube\b")
+        return bool(
+            re.fullmatch(
+                r"(?:please\s+)?play\s+.+?\s+(?:on\s+)?youtube[.!?]*",
+                q.strip(),
+                re.IGNORECASE,
+            )
+        )
 
     @staticmethod
     def _match_exit(q):
@@ -285,11 +470,25 @@ class Actions:
 
     @staticmethod
     def _match_scroll(q):
-        return Actions._match_any_phrase(q, (
-            "scroll up", "scroll down", "page up", "page down",
-            "go back", "go forward", "go to top", "go to bottom",
-            "scroll to top", "scroll to bottom"
-        ))
+        return Actions._match_any_phrase(
+            q,
+            (
+                "scroll up",
+                "scroll down",
+                "page up",
+                "page down",
+                "go back",
+                "go forward",
+                "go to top",
+                "go to bottom",
+                "scroll to top",
+                "scroll to bottom",
+            ),
+        )
+
+    @staticmethod
+    def _match_new_tab_search(q):
+        return Actions._new_tab_search_term(q) is not None
 
     @staticmethod
     def _match_tab(q):
@@ -306,14 +505,17 @@ class Actions:
     def _match_media_control(q):
         if "on youtube" in q or "in youtube" in q:
             return False
-        return (
-            Actions._match_regex(q, r"\b(pause|resume|next track|next song|previous track|prev track|prev song|previous song|stop music|stop playback|play music|media play|media pause)\b")
-            or Actions._match_regex(q, r"^(pause|resume|next|previous)$")
-        )
+        return Actions._match_regex(
+            q,
+            r"\b(pause|resume|next track|next song|previous track|prev track|prev song|previous song|stop music|stop playback|play music|media play|media pause)\b",
+        ) or Actions._match_regex(q, r"^(pause|resume|next|previous)$")
 
     @staticmethod
     def _match_reminder(q):
-        return Actions._match_regex(q, r"\b(remind me|set (a )?reminder|set (a )?timer|timer for|cancel reminder|cancel timer)\b")
+        return Actions._match_regex(
+            q,
+            r"\b(remind me|set (a )?reminder|set (a )?timer|timer for|cancel reminder|cancel timer)\b",
+        )
 
     @staticmethod
     def _match_window_management(q):
@@ -336,27 +538,59 @@ class Actions:
     @staticmethod
     def _match_folder_shortcut(q):
         has_open = any(v in q for v in ("open", "show", "explore"))
-        has_folder = any(f in q for f in ("downloads", "download", "documents", "document", "desktop folder", "pictures", "photos", "videos", "music folder"))
+        has_folder = any(
+            f in q
+            for f in (
+                "downloads",
+                "download",
+                "documents",
+                "document",
+                "desktop folder",
+                "pictures",
+                "photos",
+                "videos",
+                "music folder",
+            )
+        )
         return has_open and has_folder and not any(site in q for site in _WEBSITES)
+
+    @staticmethod
+    def _match_empty_recycle_bin(q):
+        return Actions._match_any_phrase(
+            q,
+            (
+                "empty recycle bin",
+                "empty the recycle bin",
+                "clear recycle bin",
+            ),
+        )
 
     @staticmethod
     def _match_quick_system(q):
         return Actions._match_any_phrase(
             q,
-            ("lock screen", "lock workstation", "lock computer", "lock pc", "empty recycle bin", "empty the recycle bin", "clear recycle bin"),
+            (
+                "lock screen",
+                "lock workstation",
+                "lock computer",
+                "lock pc",
+            ),
         )
 
     def cal_day(self):
         return datetime.datetime.today().strftime("%A")
 
     def open_website(self, command):
-        for site_name in sorted(_WEBSITES, key=len, reverse=True):
-            if site_name in command:
-                url = _WEBSITES[site_name]
-                self.speak(f"Opening {site_name.capitalize()}")
-                webbrowser.open(url)
-                return
+        target = self._website_target(command)
+        if target:
+            return self.open_website_target(*target)
         self.speak("I couldn't identify that website.")
+        return ActionResult(ActionStatus.UNSUPPORTED, "", detail="unknown_website")
+
+    def open_website_target(self, site_name: str, url: str):
+        self.speak(f"Opening {site_name.capitalize()}")
+        webbrowser.open(url)
+        return ActionResult(ActionStatus.SUCCEEDED, "", detail="browser_opened")
 
     def scroll_navigate(self, command):
         if "scroll down" in command or "page down" in command:
@@ -366,23 +600,25 @@ class Actions:
             pyautogui.scroll(5)
             self.speak("Scrolling up")
         elif "go to top" in command or "scroll to top" in command:
-            pyautogui.hotkey('ctrl', 'Home')
+            pyautogui.hotkey("ctrl", "Home")
             self.speak("Going to top")
         elif "go to bottom" in command or "scroll to bottom" in command:
-            pyautogui.hotkey('ctrl', 'End')
+            pyautogui.hotkey("ctrl", "End")
             self.speak("Going to bottom")
         elif "go back" in command:
-            pyautogui.hotkey('alt', 'Left')
+            pyautogui.hotkey("alt", "Left")
             self.speak("Going back")
         elif "go forward" in command:
-            pyautogui.hotkey('alt', 'Right')
+            pyautogui.hotkey("alt", "Right")
             self.speak("Going forward")
 
     def tab_management(self, command):
         normalized_command = command.replace("browser ", "")
         if "new tab" in normalized_command:
             # If the command includes a search request, open a search URL
-            m = re.search(r"(?:search for|search|google)\s+(.+)$", normalized_command, re.IGNORECASE)
+            m = re.search(
+                r"(?:search for|search|google)\s+(.+)$", normalized_command, re.IGNORECASE
+            )
             if m:
                 search_term = m.group(1).strip()
                 if search_term:
@@ -393,16 +629,16 @@ class Actions:
                     except Exception:
                         logger.exception("Failed to open browser for search")
                     return
-            pyautogui.hotkey('ctrl', 't')
+            pyautogui.hotkey("ctrl", "t")
             self.speak("Opening new tab")
         elif "close tab" in normalized_command or "close this tab" in normalized_command:
-            pyautogui.hotkey('ctrl', 'w')
+            pyautogui.hotkey("ctrl", "w")
             self.speak("Closing tab")
         elif "next tab" in normalized_command or "switch tab" in normalized_command:
-            pyautogui.hotkey('ctrl', 'Tab')
+            pyautogui.hotkey("ctrl", "Tab")
             self.speak("Switching to next tab")
         elif "previous tab" in normalized_command:
-            pyautogui.hotkey('ctrl', 'shift', 'Tab')
+            pyautogui.hotkey("ctrl", "shift", "Tab")
             self.speak("Switching to previous tab")
 
     def wish_me(self):
@@ -414,21 +650,19 @@ class Actions:
             greeting = "Good morning"
         elif 12 < hour <= 16:
             greeting = "Good afternoon"
-        self.speak(f"{greeting} Mr. {config.USER_NAME}. It is {day}, {t}. Systems are online and ready.")
+        self.speak(
+            f"{greeting} Mr. {config.USER_NAME}. It is {day}, {t}. Systems are online and ready."
+        )
 
     def open_social_media(self, command, **_kwargs):
-        if "close" in command:
-            self.speak("Closing current tab immediately, sir.")
-            pyautogui.hotkey('ctrl', 'w')
-            return
-
         for platform, url in config.SOCIAL_MEDIA_URLS.items():
             if platform in command:
                 self.speak(f"Accessing {platform.capitalize()}, sir.")
                 webbrowser.open(url)
-                return
+                return ActionResult(ActionStatus.SUCCEEDED, "", detail="browser_opened")
 
         self.speak("I could not identify that social media platform, sir.")
+        return ActionResult(ActionStatus.UNSUPPORTED, "", detail="unknown_social_media")
 
     def schedule(self):
         day = self.cal_day().lower()
@@ -439,10 +673,12 @@ class Actions:
             self.speak("You have no schedule for today.")
 
     def open_app(self, command):
-        app_name = command
-        for phrase in ("open", "launch", "start", "run", "please", "can you", "could you"):
-            app_name = app_name.replace(phrase, "")
-        app_name = app_name.strip()
+        match = _APP_COMMAND_RE.fullmatch(command.strip())
+        app_name = match.group("target").strip() if match else ""
+        return self.open_app_target(app_name)
+
+    def open_app_target(self, app_name: str):
+        app_name = " ".join(app_name.strip().lower().split())
 
         if not app_name:
             message = "What application should I open?"
@@ -459,7 +695,9 @@ class Actions:
                 if not app_launcher.is_app_allowed(name):
                     message = f"Opening {name} is not allowed by APP_LAUNCH_ALLOWLIST."
                     self.speak(message)
-                    return ActionResult(ActionStatus.DENIED, message, detail="app_launch_not_allowed")
+                    return ActionResult(
+                        ActionStatus.DENIED, message, detail="app_launch_not_allowed"
+                    )
                 try:
                     start_file(path)
                 except Exception:
@@ -477,7 +715,9 @@ class Actions:
                 self.speak(message)
                 return ActionResult(ActionStatus.DENIED, message, detail="app_launch_not_allowed")
             try:
-                subprocess.Popen([config.VSCODE_PATH], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.Popen(
+                    [config.VSCODE_PATH], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
             except Exception:
                 logger.exception("Failed to open allowed Visual Studio Code")
                 message = "I could not open Visual Studio Code."
@@ -497,10 +737,12 @@ class Actions:
         return ActionResult(ActionStatus.FAILED, message, detail="app_launch_failed")
 
     def close_app(self, command):
-        app_name = command
-        for phrase in ("close", "kill", "stop", "quit", "exit", "please", "can you", "could you", "the"):
-            app_name = app_name.replace(phrase, "")
-        app_name = app_name.strip()
+        match = _CLOSE_APP_COMMAND_RE.fullmatch(command.strip())
+        app_name = match.group("target").strip() if match else ""
+        return self.close_app_target(app_name)
+
+    def close_app_target(self, app_name: str):
+        app_name = " ".join(app_name.strip().lower().split())
 
         if not app_name:
             message = "What application should I close?"
@@ -518,16 +760,19 @@ class Actions:
         return ActionResult(ActionStatus.FAILED, message, detail="app_close_failed")
 
     def browse(self, query, input_func):
-        search_term = query.replace("open google", "").replace("google search", "").replace("google", "").replace("search for", "").replace("search", "").replace("browse", "").strip()
+        match = _BROWSE_COMMAND_RE.fullmatch(query.strip())
+        search_term = match.group("query").strip() if match else ""
         if not search_term:
             self.speak("Boss, what should I search for?")
             search_term = input_func()
         if search_term != "None":
-            self.speak(f"Searching for {search_term}")
-            if 'edge' in query:
-                webbrowser.open(f"https://www.bing.com/search?q={urllib.parse.quote_plus(search_term)}")
-            else:
-                webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote_plus(search_term)}")
+            return self.browse_target(search_term)
+        return ActionResult(ActionStatus.CANCELLED, "", detail="search_cancelled")
+
+    def browse_target(self, search_term: str):
+        self.speak(f"Searching for {search_term}")
+        webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote_plus(search_term)}")
+        return ActionResult(ActionStatus.SUCCEEDED, "", detail="browser_opened")
 
     def _handle_browse(self, query, input_func=None, **_kwargs):
         self.browse(query, input_func)
@@ -552,7 +797,7 @@ class Actions:
             self.speak(f"Boss our system has {percentage} percentage battery")
             if percentage >= 80:
                 self.speak("We have enough charge.")
-            elif 40 <= percentage <= 75:
+            elif 40 <= percentage < 80:
                 self.speak("We should connect to a charger soon.")
             else:
                 self.speak("Critical battery level, please connect charger.")
@@ -561,7 +806,12 @@ class Actions:
 
     def search_wikipedia(self, query):
         self.speak("Searching Wikipedia...")
-        query = query.replace("wikipedia", "").replace("search wikipedia", "").replace("who is", "").replace("tell me about", "")
+        query = re.sub(
+            r"\b(?:search\s+wikipedia(?:\s+for)?|wikipedia(?:\s+for)?|who\s+is|tell\s+me\s+about)\b",
+            "",
+            query,
+            flags=re.IGNORECASE,
+        ).strip()
         try:
             results = wikipedia.summary(query, sentences=2)
             self.speak("According to Wikipedia")
@@ -569,6 +819,7 @@ class Actions:
             self.speak(results)
         except Exception:
             self.speak("Found nothing on Wikipedia.")
+            return ActionResult(ActionStatus.FAILED, "", detail="wikipedia_not_found")
 
     def take_screenshot(self):
         try:
@@ -614,7 +865,9 @@ class Actions:
         self.speak("Take care! I'll be here whenever you need me.")
 
     def respond_identity(self):
-        self.speak("I'm Meero, your personal desktop assistant. I can help you with tasks, answer questions, and manage your computer.")
+        self.speak(
+            "I'm Meero, your personal desktop assistant. I can help you with tasks, answer questions, and manage your computer."
+        )
 
     def tell_time(self, query):
         now = datetime.datetime.now()
@@ -628,9 +881,20 @@ class Actions:
         self.speak(". ".join(parts) if parts else f"The time is {now.strftime('%I:%M %p')}")
 
     def play_youtube(self, query):
-        song = query.replace("play", "").replace("on youtube", "").strip()
+        match = re.fullmatch(
+            r"(?:please\s+)?play\s+(?P<query>.+?)\s+(?:on\s+)?youtube[.!?]*",
+            query.strip(),
+            re.IGNORECASE,
+        )
+        song = match.group("query").strip() if match else ""
+        return self.play_youtube_target(song)
+
+    def play_youtube_target(self, song: str):
         self.speak(f"Playing {song} on YouTube")
-        webbrowser.open(f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(song)}")
+        webbrowser.open(
+            f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(song)}"
+        )
+        return ActionResult(ActionStatus.SUCCEEDED, "", detail="browser_opened")
 
     def _handle_exit(self, query, exit_func=None, **_kwargs):
         self.speak("Goodbye boss.")
@@ -650,12 +914,14 @@ class Actions:
         else:
             msg = media_control.play_pause_media()
         self.speak(msg)
+        if "not supported" in msg.lower():
+            return ActionResult(ActionStatus.UNSUPPORTED, msg, detail="media_control_unsupported")
 
     def handle_reminder(self, command):
         q = command.lower()
         if "cancel" in q:
             # Extract subject: "cancel my water reminder" → "water"
-            subject = re.sub(r'\b(cancel|my|the|a|reminder|timer)\b', '', q).strip()
+            subject = re.sub(r"\b(cancel|my|the|a|reminder|timer)\b", "", q).strip()
             service = reminder_service.get_reminder_service()
             if subject:
                 cancelled = service.cancel_by_message(subject)
@@ -664,7 +930,9 @@ class Actions:
             if cancelled:
                 self.speak(f"Cancelled reminder: {cancelled.message}")
             else:
-                self.speak("No pending reminders to cancel.")
+                msg = "No pending reminders to cancel."
+                self.speak(msg)
+                return ActionResult(ActionStatus.FAILED, msg, detail="no_pending_reminders")
             return
 
         parsed = reminder_service.parse_reminder_query(command)
@@ -682,7 +950,9 @@ class Actions:
                 time_str = f"{hrs:.1f} hours" if not hrs.is_integer() else f"{int(hrs)} hours"
             self.speak(f"I will remind you to {message} in {time_str}.")
         else:
-            self.speak("I couldn't understand the time for that reminder. Try saying 'remind me in 10 minutes to drink water'.")
+            msg = "I couldn't understand the time for that reminder. Try saying 'remind me in 10 minutes to drink water'."
+            self.speak(msg)
+            return ActionResult(ActionStatus.CLARIFY, msg, detail="reminder_time_unclear")
 
     def handle_window_management(self, command):
         q = command.lower()
@@ -700,11 +970,17 @@ class Actions:
             msg = window_manager.switch_window()
         else:
             msg = "Window management command not recognized."
+            self.speak(msg)
+            return ActionResult(ActionStatus.UNSUPPORTED, msg, detail="unknown_window_command")
         self.speak(msg)
+        if "unavailable" in msg.lower():
+            return ActionResult(ActionStatus.FAILED, msg, detail="window_control_unavailable")
 
     def handle_folder_shortcut(self, command):
         success, msg = window_manager.open_folder_shortcut(command)
         self.speak(msg)
+        if not success:
+            return ActionResult(ActionStatus.FAILED, msg, detail="folder_open_failed")
 
     def handle_quick_system(self, command):
         q = command.lower()
@@ -714,13 +990,23 @@ class Actions:
             msg = window_manager.empty_recycle_bin()
         else:
             msg = "System action not recognized."
+            self.speak(msg)
+            return ActionResult(ActionStatus.UNSUPPORTED, msg, detail="unknown_system_command")
         self.speak(msg)
+        if "could not" in msg.lower() or "only supported" in msg.lower():
+            return ActionResult(ActionStatus.FAILED, msg, detail="quick_system_failed")
 
     def get_weather(self, query):
         """Fetch live weather from OpenWeatherMap."""
-        api_key = getattr(config, "OPENWEATHERMAP_API_KEY", "") or os.environ.get("OPENWEATHERMAP_API_KEY", "")
-        default_city = getattr(config, "OPENWEATHERMAP_DEFAULT_CITY", "Chennai") or os.environ.get("OPENWEATHERMAP_DEFAULT_CITY", "Chennai")
-        units = getattr(config, "OPENWEATHERMAP_UNITS", "metric") or os.environ.get("OPENWEATHERMAP_UNITS", "metric")
+        api_key = getattr(config, "OPENWEATHERMAP_API_KEY", "") or os.environ.get(
+            "OPENWEATHERMAP_API_KEY", ""
+        )
+        default_city = getattr(config, "OPENWEATHERMAP_DEFAULT_CITY", "Chennai") or os.environ.get(
+            "OPENWEATHERMAP_DEFAULT_CITY", "Chennai"
+        )
+        units = getattr(config, "OPENWEATHERMAP_UNITS", "metric") or os.environ.get(
+            "OPENWEATHERMAP_UNITS", "metric"
+        )
 
         if not api_key:
             msg = "OpenWeatherMap API key is not configured. Please add your key to the .env file."
@@ -729,11 +1015,16 @@ class Actions:
 
         # Extract city from query
         q = query.strip().lower()
-        m = re.search(r"(?:weather|temperature|forecast|climate|rain|raining|snow|humidity|conditions?)\s+(?:in|at|for|of)\s+([a-zA-Z\s,]+)", q)
+        m = re.search(
+            r"(?:weather|temperature|forecast|climate|rain|raining|snow|humidity|conditions?)\s+(?:in|at|for|of)\s+([a-zA-Z\s,]+)",
+            q,
+        )
         city = None
         if m:
             city_candidate = m.group(1).strip().rstrip("?.!")
-            city_candidate = re.sub(r"\b(today|tomorrow|now|right now|currently|please|meero)\b", "", city_candidate).strip()
+            city_candidate = re.sub(
+                r"\b(today|tomorrow|now|right now|currently|please|meero)\b", "", city_candidate
+            ).strip()
             if city_candidate:
                 city = city_candidate
 
@@ -776,18 +1067,20 @@ class Actions:
 
     def _requires_confirmation(self, query):
         q = query.lower().strip()
-        destructive_keywords = (
-            "delete", "remove", "format", "wipe", "reset",
-            "uninstall", "shutdown", "restart", "registry",
-            "empty recycle bin", "empty the recycle bin", "clear recycle bin"
+        destructive_pattern = (
+            r"\b(?:delete|remove|format|wipe|reset|uninstall|shutdown|restart|registry)\b"
+            r"|\bempty\s+(?:the\s+)?recycle\s+bin\b"
+            r"|\bclear\s+recycle\s+bin\b"
         )
-        is_destructive = any(k in q for k in destructive_keywords)
-        is_settings_change = "settings" in q
+        is_destructive = bool(re.search(destructive_pattern, q))
+        is_settings_change = bool(re.search(r"\bsettings\b", q))
         is_app_termination = self._match_close_app(q)
         return is_destructive or is_settings_change or is_app_termination
 
     def _confirm_sensitive_action(self, input_func):
-        self.speak("This action may delete data or change system settings. Should I continue? Say yes or no.")
+        self.speak(
+            "This action may delete data or change system settings. Should I continue? Say yes or no."
+        )
         if not input_func:
             self.speak("I could not get your confirmation. Action cancelled.")
             return False
@@ -807,6 +1100,7 @@ class Actions:
         *,
         confirmation_prechecked: bool = False,
         cancellation_token: CancellationToken | None = None,
+        route_match: RouteMatch | None = None,
     ):
         if not query or query == "None":
             return ActionResult(ActionStatus.UNSUPPORTED, "", detail="empty_command")
@@ -819,14 +1113,18 @@ class Actions:
                 if not self._confirm_sensitive_action(input_func):
                     return ACTION_CANCELLED_RESULT
 
-            for matcher, handler in self._command_routes:
-                if matcher(query):
-                    result = self._invoke_route(handler, query, input_func=input_func, exit_func=exit_func)
-                    if cancellation_token:
-                        cancellation_token.check()
-                    if isinstance(result, ActionResult):
-                        return result
-                    return ActionResult(ActionStatus.SUCCEEDED, "", detail="deterministic_action_completed")
+            matched = route_match or self.match_route(query)
+            if matched is not None:
+                result = self.execute_route(
+                    matched, query, input_func=input_func, exit_func=exit_func
+                )
+                if cancellation_token:
+                    cancellation_token.check()
+                if isinstance(result, ActionResult):
+                    return result
+                return ActionResult(
+                    ActionStatus.SUCCEEDED, "", detail="deterministic_action_completed"
+                )
 
             return FALLBACK_RESULT
         except ActionCancelled:

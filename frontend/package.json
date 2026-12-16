@@ -10,8 +10,11 @@
     "dev": "vite",
     "test": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:edge": "playwright test --project=msedge",
+    "test:e2e:live": "node -e \"const {execSync}=require('node:child_process'); execSync('pnpm exec playwright test tests/e2e/fullstack.spec.js --project=msedge',{stdio:'inherit',env:{...process.env,E2E_LIVE_BACKEND:'1'}});\"",
     "playwright:install": "playwright install",
     "build": "vite build",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },

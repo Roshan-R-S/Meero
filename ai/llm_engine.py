@@ -24,7 +24,9 @@ class LLMEngine:
         logger.info("Loading LLM from: %s...", model_path)
 
         if GPT4All is None and Llama is None:
-            raise RuntimeError("Neither gpt4all nor llama_cpp is installed; local LLM fallback is unavailable")
+            raise RuntimeError(
+                "Neither gpt4all nor llama_cpp is installed; local LLM fallback is unavailable"
+            )
 
         if not os.path.exists(model_path):
             raise FileNotFoundError(f"Model file not found at: {model_path}")
@@ -52,7 +54,9 @@ class LLMEngine:
                 loaded = True
                 logger.info("LLM Loaded successfully via GPT4All on device: %s.", device)
             except Exception as gpt_exc:
-                logger.info("GPT4All could not load %s (%s); trying llama_cpp...", model_filename, gpt_exc)
+                logger.info(
+                    "GPT4All could not load %s (%s); trying llama_cpp...", model_filename, gpt_exc
+                )
 
         if not loaded:
             if Llama is None:
@@ -67,7 +71,14 @@ class LLMEngine:
             self._backend = "llama_cpp"
             logger.info("LLM Loaded successfully via llama_cpp (GPU layers: %s).", n_gpu)
 
-    def generate_response(self, user_input: str, history=None, memory_summary=None, max_tokens: int = 150) -> str:
+    def generate_response(
+        self,
+        user_input: str,
+        history=None,
+        memory_summary=None,
+        max_tokens: int = 150,
+        allowed_tools=None,
+    ) -> str:
         """Generate a standard text response."""
         if history is None:
             history = []
@@ -77,7 +88,8 @@ class LLMEngine:
                 user_input,
                 history,
                 memory_summary=memory_summary,
-                include_tools=True,
+                include_tools=bool(allowed_tools),
+                allowed_tools=allowed_tools,
             )
             with self._lock:
                 if self._backend == "llama_cpp":
@@ -92,19 +104,29 @@ class LLMEngine:
             return "I am having trouble accessing my higher brain functions."
 
     def generate_with_tools(
-        self, user_input: str, history=None, memory_summary=None
+        self, user_input: str, history=None, memory_summary=None, allowed_tools=None
     ) -> tuple[Optional[list[dict[str, Any]]], str]:
         """
         Generate response with structured tool call parsing.
         Returns (tool_calls, raw_text).
         If tool calls were detected, tool_calls is a list of dicts, otherwise None.
         """
-        raw_output = self.generate_response(user_input, history=history, memory_summary=memory_summary)
+        raw_output = self.generate_response(
+            user_input,
+            history=history,
+            memory_summary=memory_summary,
+            allowed_tools=allowed_tools,
+        )
         tool_calls = extract_tool_calls(raw_output)
         return tool_calls, raw_output
 
     def generate_response_stream(
-        self, user_input: str, history=None, memory_summary=None, max_tokens: int | None = None
+        self,
+        user_input: str,
+        history=None,
+        memory_summary=None,
+        max_tokens: int | None = None,
+        allowed_tools=None,
     ):
         """Generate response tokens as a stream."""
         if history is None:
@@ -116,17 +138,22 @@ class LLMEngine:
                 user_input,
                 history,
                 memory_summary=memory_summary,
-                include_tools=True,
+                include_tools=bool(allowed_tools),
+                allowed_tools=allowed_tools,
             )
             with self._lock:
                 if self._backend == "llama_cpp":
-                    for chunk in self.llm(prompt=prompt, max_tokens=tokens_limit, temperature=0.7, stream=True):
+                    for chunk in self.llm(
+                        prompt=prompt, max_tokens=tokens_limit, temperature=0.7, stream=True
+                    ):
                         choices = chunk.get("choices", []) if isinstance(chunk, dict) else []
                         token = choices[0].get("text", "") if choices else ""
                         if token:
                             yield token
                 else:
-                    for token in self.llm.generate(prompt, max_tokens=tokens_limit, temp=0.7, streaming=True):
+                    for token in self.llm.generate(
+                        prompt, max_tokens=tokens_limit, temp=0.7, streaming=True
+                    ):
                         yield token
         except Exception:
             logger.exception("LLM streaming generation error (%s)", self._backend)

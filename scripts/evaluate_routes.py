@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Evaluate deterministic command routing against labeled cases."""
+
 from __future__ import annotations
 
 import argparse

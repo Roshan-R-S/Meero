@@ -77,11 +77,12 @@ class TTSUnavailableError(RuntimeError):
 def split_text_into_chunks(text: str, min_chars: int = 40, max_chars: int = 180) -> list[str]:
     """Split text into sentence or short phrase chunks on natural punctuation boundaries."""
     import re
+
     cleaned = text.strip()
     if not cleaned:
         return []
 
-    raw_sentences = [s.strip() for s in re.split(r'(?<=[.!?;\n])\s+', cleaned) if s.strip()]
+    raw_sentences = [s.strip() for s in re.split(r"(?<=[.!?;\n])\s+", cleaned) if s.strip()]
     if len(raw_sentences) <= 1:
         if len(cleaned) <= max_chars:
             return [cleaned]
@@ -91,7 +92,7 @@ def split_text_into_chunks(text: str, min_chars: int = 40, max_chars: int = 180)
 
     for sentence in raw_sentences:
         if len(sentence) > max_chars:
-            clauses = [c.strip() for c in re.split(r'(?<=[,:\-\—])\s+', sentence) if c.strip()]
+            clauses = [c.strip() for c in re.split(r"(?<=[,:\-\—])\s+", sentence) if c.strip()]
             for clause in clauses:
                 if not current_chunk:
                     current_chunk = clause
@@ -136,8 +137,10 @@ class TTSService:
 
     def _xtts_dependency_available(self) -> bool:
         try:
+            import soundfile  # noqa: F401
             import torch  # noqa: F401
             import TTS  # noqa: F401
+
             return True
         except ImportError:
             return False
@@ -245,7 +248,9 @@ class TTSService:
             try:
                 return self._xtts(clean_text), "xtts"
             except (TTSUnavailableError, Exception) as exc:
-                logger.warning("XTTS synthesis unavailable or failed (%s); trying fallback providers", exc)
+                logger.warning(
+                    "XTTS synthesis unavailable or failed (%s); trying fallback providers", exc
+                )
                 try:
                     return self._piper(clean_text), "piper"
                 except TTSUnavailableError:
@@ -302,7 +307,9 @@ class TTSService:
                 return self._xtts_model
 
             if not self._xtts_dependency_available():
-                raise TTSUnavailableError("Coqui TTS or PyTorch is not installed in the environment.")
+                raise TTSUnavailableError(
+                    "Coqui TTS or PyTorch is not installed in the environment."
+                )
 
             try:
                 import torch
@@ -319,7 +326,11 @@ class TTSService:
                 model_dir = Path(getattr(config, "XTTS_MODEL_DIR", ""))
                 if model_dir.exists() and (model_dir / "config.json").exists():
                     logger.info("Loading local XTTS v2 model from directory: %s", model_dir)
-                    tts = TTS(model_path=str(model_dir), config_path=str(model_dir / "config.json"), gpu=use_gpu)
+                    tts = TTS(
+                        model_path=str(model_dir),
+                        config_path=str(model_dir / "config.json"),
+                        gpu=use_gpu,
+                    )
                 else:
                     logger.info("Initializing XTTS v2 model...")
                     tts = TTS("tts_models/multilingual/multi-dataset/xtts_v2", gpu=use_gpu)
@@ -351,7 +362,9 @@ class TTSService:
                         with open(latents_cache_path, "rb") as f:
                             self._xtts_latents = pickle.load(f)
                             self._xtts_latents_key = key
-                            logger.info("Loaded XTTS latents from disk cache: %s", latents_cache_path)
+                            logger.info(
+                                "Loaded XTTS latents from disk cache: %s", latents_cache_path
+                            )
                             return self._xtts_latents
                 except Exception as exc:
                     logger.warning("Failed loading XTTS latents cache: %s", exc)
@@ -401,7 +414,9 @@ class TTSService:
 
         valid_refs = [str(Path(p).resolve()) for p in ref_audios if Path(p).exists()]
         if not valid_refs:
-            raise TTSUnavailableError(f"None of the configured reference audios exist: {ref_audios}")
+            raise TTSUnavailableError(
+                f"None of the configured reference audios exist: {ref_audios}"
+            )
 
         model = self._get_xtts_model()
         language = getattr(config, "XTTS_LANGUAGE", "en")
@@ -471,6 +486,8 @@ class TTSService:
             return Path(output_name).read_bytes()
         except subprocess.TimeoutExpired as exc:
             raise TTSUnavailableError("Piper synthesis timed out") from exc
+        except subprocess.CalledProcessError as exc:
+            raise TTSUnavailableError("Piper synthesis failed") from exc
         finally:
             Path(output_name).unlink(missing_ok=True)
 
@@ -504,6 +521,8 @@ class TTSService:
             return Path(output_name).read_bytes()
         except subprocess.TimeoutExpired as exc:
             raise TTSUnavailableError("Windows speech synthesis timed out") from exc
+        except subprocess.CalledProcessError as exc:
+            raise TTSUnavailableError("Windows speech synthesis failed") from exc
         finally:
             Path(output_name).unlink(missing_ok=True)
             Path(text_name).unlink(missing_ok=True)

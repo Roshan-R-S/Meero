@@ -97,10 +97,13 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
         try {
           const headers = { "Content-Type": "application/json" };
           if (AUTH_VALUE) headers["x-meero-api-key"] = AUTH_VALUE;
+          const csrf = typeof window !== "undefined" ? window.sessionStorage.getItem("meero.csrf_token") || "" : "";
+          if (csrf) headers["x-csrf-token"] = csrf;
 
           const res = await fetch(`${API_URL}/voice/synthesize`, {
             method: "POST",
             headers,
+            credentials: "include",
             body: JSON.stringify({ text }),
           });
 

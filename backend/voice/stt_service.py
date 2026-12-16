@@ -27,11 +27,14 @@ class STTService:
 
     def status(self) -> dict:
         model_path = self._model_path()
+        if self.provider == "vosk":
+            resolved = self._resolve_vosk_model_path()
+            model_exists = all((resolved / name).is_dir() for name in ("am", "conf", "graph"))
+        else:
+            model_exists = bool(model_path and os.path.exists(model_path))
         return {
             "provider": self.provider,
-            "available": bool(
-                model_path and os.path.exists(model_path) and self._dependency_available()
-            ),
+            "available": bool(model_exists and self._dependency_available()),
             "model_path": os.path.basename(model_path) if model_path else None,
         }
 

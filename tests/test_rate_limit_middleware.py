@@ -42,7 +42,9 @@ def test_failed_limiter_initialization_resets_ready_and_fails_closed(monkeypatch
         from_url=lambda *_args, **_kwargs: UnavailableRedisClient(),
     )
     monkeypatch.setattr(rate_limit, "redis", fake_redis)
-    monkeypatch.setattr(rate_limit, "FastAPILimiter", types.SimpleNamespace(init=lambda _client: None))
+    monkeypatch.setattr(
+        rate_limit, "FastAPILimiter", types.SimpleNamespace(init=lambda _client: None)
+    )
     monkeypatch.setattr(rate_limit, "RateLimiter", object)
     monkeypatch.setattr(rate_limit, "ready", True)
     monkeypatch.setattr(rate_limit.config, "RATE_LIMIT_FAIL_OPEN", False)

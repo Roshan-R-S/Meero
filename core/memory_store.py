@@ -6,9 +6,12 @@ import os
 import sqlite3
 import threading
 from typing import List, Tuple
+
 import config
 
-DB_PATH = os.path.abspath(os.environ.get("MEMORY_DB_PATH", os.path.join(config.DATA_DIR, "conversation.db")))
+DB_PATH = os.path.abspath(
+    os.environ.get("MEMORY_DB_PATH", os.path.join(config.DATA_DIR, "conversation.db"))
+)
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
 _SCHEMA_VERSION = 2
@@ -26,9 +29,12 @@ def _session_id(value: str | None) -> str:
 
 
 def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
-    return conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table_name,)
-    ).fetchone() is not None
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table_name,)
+        ).fetchone()
+        is not None
+    )
 
 
 def _table_columns(conn: sqlite3.Connection, table_name: str) -> set[str]:
@@ -49,7 +55,9 @@ def _initialize_schema(conn: sqlite3.Connection) -> None:
             )"""
         )
         if "session_id" not in _table_columns(conn, "history"):
-            conn.execute("ALTER TABLE history ADD COLUMN session_id TEXT NOT NULL DEFAULT 'default'")
+            conn.execute(
+                "ALTER TABLE history ADD COLUMN session_id TEXT NOT NULL DEFAULT 'default'"
+            )
 
         if not _table_exists(conn, "memory_summary"):
             conn.execute(
@@ -81,9 +89,7 @@ def _initialize_schema(conn: sqlite3.Connection) -> None:
             conn.execute("DROP TABLE memory_summary_legacy")
 
         conn.execute("CREATE INDEX IF NOT EXISTS idx_history_id ON history(id)")
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_history_session_id ON history(session_id, id)"
-        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_history_session_id ON history(session_id, id)")
         conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
         conn.commit()
     except Exception:
@@ -133,16 +139,33 @@ def append(
     )
     conn.commit()
     if max_interactions is not None:
-        _prune_conn(conn, max_interactions=max_interactions, summarizer=summarizer, session_id=session_id)
+        _prune_conn(
+            conn, max_interactions=max_interactions, summarizer=summarizer, session_id=session_id
+        )
 
 
 def last(n: int = 10, *, session_id: str = _DEFAULT_SESSION_ID) -> List[Tuple[str, str]]:
     session_id = _session_id(session_id)
-    rows = _get_conn().execute(
-        "SELECT query, response FROM history WHERE session_id = ? ORDER BY id DESC LIMIT ?",
-        (session_id, n),
-    ).fetchall()
+    rows = (
+        _get_conn()
+        .execute(
+            "SELECT query, response FROM history WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            (session_id, n),
+        )
+        .fetchall()
+    )
     return list(reversed(rows))
+
+
+def count(*, session_id: str | None = None) -> int:
+    conn = _get_conn()
+    if session_id is None:
+        return int(conn.execute("SELECT COUNT(*) FROM history").fetchone()[0])
+    return int(
+        conn.execute(
+            "SELECT COUNT(*) FROM history WHERE session_id = ?", (_session_id(session_id),)
+        ).fetchone()[0]
+    )
 
 
 def get_summary(*, session_id: str = _DEFAULT_SESSION_ID) -> str:
@@ -172,7 +195,7 @@ def summarize_turns(
     summary = " ".join(fragments)
     if len(summary) <= max_chars:
         return summary
-    truncated = summary[-(max_chars + 100):]
+    truncated = summary[-(max_chars + 100) :]
     for sep in (". ", "! ", "? ", "| "):
         idx = truncated.find(sep)
         if 0 <= idx < 100:
@@ -184,7 +207,10 @@ def prune(
     max_interactions: int = 20, summarizer=None, *, session_id: str = _DEFAULT_SESSION_ID
 ) -> int:
     return _prune_conn(
-        _get_conn(), max_interactions=max_interactions, summarizer=summarizer, session_id=_session_id(session_id)
+        _get_conn(),
+        max_interactions=max_interactions,
+        summarizer=summarizer,
+        session_id=_session_id(session_id),
     )
 
 
@@ -237,6 +263,8 @@ def export(
         params.extend((limit, max(0, offset)))
     rows = conn.execute(query, params).fetchall()
     return {
-        "history": [{"id": row[0], "query": row[1], "response": row[2], "ts": row[3]} for row in rows],
+        "history": [
+            {"id": row[0], "query": row[1], "response": row[2], "ts": row[3]} for row in rows
+        ],
         "summary": get_summary_from_conn(conn, session_id=session_id),
     }

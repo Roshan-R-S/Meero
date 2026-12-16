@@ -3,6 +3,29 @@ import { defineConfig, devices } from '@playwright/test';
 
 const port = process.env.E2E_PORT || '5175';
 const baseURL = `http://127.0.0.1:${port}`;
+const liveBackend = process.env.E2E_LIVE_BACKEND === '1';
+const includeEdge =
+  !process.env.CI &&
+  (process.platform === 'win32' || process.env.E2E_BROWSER === 'msedge');
+
+const webServer = [
+  ...(liveBackend
+    ? [
+        {
+          command: 'node tests/e2e/live-backend.mjs',
+          url: 'http://127.0.0.1:8000/health',
+          reuseExistingServer: false,
+          timeout: 60 * 1000,
+        },
+      ]
+    : []),
+  {
+    command: `pnpm run dev --host 127.0.0.1 --port ${port}`,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI && !liveBackend,
+    timeout: 120 * 1000,
+  },
+];
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -14,12 +37,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   expect: { timeout: 8000 },
   reporter: [['list'], ['html', { open: 'never' }]],
-  webServer: {
-    command: `pnpm run dev --host 127.0.0.1 --port ${port}`,
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120 * 1000,
-  },
+  webServer,
   use: {
     baseURL,
     headless: true,
@@ -28,5 +46,8 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    ...(includeEdge
+      ? [{ name: 'msedge', use: { ...devices['Desktop Edge'], channel: 'msedge' } }]
+      : []),
   ],
 });

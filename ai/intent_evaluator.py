@@ -1,4 +1,5 @@
 """Small intent-evaluation helpers for CI regression tests."""
+
 from __future__ import annotations
 
 import json
@@ -6,7 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from core.actions import Actions
-from core.actions_routing import COMMAND_ROUTE_SPECS
 from core.response_collector import ResponseCollector
 from nlu.intent_router import prepare_routing_text
 
@@ -25,12 +25,8 @@ def load_cases(path: str | Path) -> list[IntentCase]:
 def classify_action_intent(query: str) -> str:
     actions = Actions(ResponseCollector())
     normalized = prepare_routing_text(query)
-    for idx, (matcher, _handler) in enumerate(actions._command_routes):
-        if matcher(normalized):
-            if idx < len(COMMAND_ROUTE_SPECS):
-                return COMMAND_ROUTE_SPECS[idx].name
-            return "matcher"
-    return "fallback"
+    route_match = actions.match_route(normalized)
+    return route_match.spec.name if route_match is not None else "fallback"
 
 
 def evaluate_cases(cases: list[IntentCase]) -> dict:

@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import logging
 import time
+from dataclasses import dataclass
 from typing import Callable
 
+import config
 from backend.schemas import CommandOutcome
-from nlu.normalizer import normalize_text
+from nlu.normalizer import CANCEL_WORDS, CONFIRM_WORDS, normalize_text
 
 from .stt_service import STTService
 from .tts_service import TTSService, TTSUnavailableError
+from .worker_pool import SupervisedVoiceWorker
 
 logger = logging.getLogger(__name__)
 
@@ -25,19 +27,60 @@ class VoicePipelineResult:
 
 class LocalVoicePipeline:
     def __init__(self, stt: STTService | None = None, tts: TTSService | None = None):
+        uses_default_stt = stt is None
+        uses_default_tts = tts is None
         self.stt = stt or STTService()
         self.tts = tts or TTSService()
+        isolate = bool(getattr(config, "VOICE_PROCESS_ISOLATION", True))
+        self._stt_worker = (
+            SupervisedVoiceWorker("stt", self.stt.provider)
+            if isolate and uses_default_stt
+            else None
+        )
+        self._tts_worker = (
+            SupervisedVoiceWorker("tts", self.tts.provider)
+            if isolate and uses_default_tts
+            else None
+        )
+
+    def close(self) -> None:
+        """Stop provider workers without loading providers that were never used."""
+        for worker in (self._stt_worker, self._tts_worker):
+            if worker is not None:
+                worker.close()
 
     def status(self) -> dict:
         return {"stt": self.stt.status(), "tts": self.tts.status()}
 
-    def transcribe(self, audio: bytes) -> str:
+    def transcribe(self, audio: bytes, **job_context) -> str:
+        if self._stt_worker is not None:
+            return self._stt_worker.call(
+                "transcribe",
+                audio,
+                timeout=float(getattr(config, "VOICE_STT_TIMEOUT_SECONDS", 30)),
+                **job_context,
+            )
         return self.stt.transcribe(audio)
 
-    def synthesize(self, text: str) -> bytes:
+    def synthesize(self, text: str, **job_context) -> bytes:
+        if self._tts_worker is not None:
+            audio, _provider = self._tts_worker.call(
+                "synthesize",
+                text,
+                timeout=float(getattr(config, "VOICE_TTS_TIMEOUT_SECONDS", 30)),
+                **job_context,
+            )
+            return audio
         return self.tts.synthesize(text)
 
-    def synthesize_with_provider(self, text: str) -> tuple[bytes, str]:
+    def synthesize_with_provider(self, text: str, **job_context) -> tuple[bytes, str]:
+        if self._tts_worker is not None:
+            return self._tts_worker.call(
+                "synthesize",
+                text,
+                timeout=float(getattr(config, "VOICE_TTS_TIMEOUT_SECONDS", 30)),
+                **job_context,
+            )
         synthesize_with_provider = getattr(self.tts, "synthesize_with_provider", None)
         if synthesize_with_provider is not None:
             return synthesize_with_provider(text)
@@ -52,7 +95,12 @@ class LocalVoicePipeline:
         **command_kwargs,
     ) -> VoicePipelineResult:
         stt_started = time.perf_counter()
-        transcript = self.transcribe(audio)
+        job_context = {
+            "command_id": command_kwargs.get("command_id"),
+            "session_id": command_kwargs.get("session_id"),
+            "cancellation_token": command_kwargs.get("cancellation_token"),
+        }
+        transcript = self.transcribe(audio, **job_context)
         stt_step = self._trace_step(
             "stt",
             "selected",
@@ -66,20 +114,10 @@ class LocalVoicePipeline:
         outcome = None
         if pending_command and not command_kwargs.get("confirm"):
             normalized = normalize_text(transcript)
-            if normalized in {
-                "yes",
-                "y",
-                "yeah",
-                "yep",
-                "ok",
-                "okay",
-                "confirm",
-                "proceed",
-                "do it",
-            }:
+            if normalized in CONFIRM_WORDS:
                 command_kwargs["confirm"] = True
                 confirmation_step = self._trace_step("voice_confirmation", "confirmed")
-            elif normalized in {"no", "n", "nope", "cancel", "stop", "do not", "don t"}:
+            elif normalized in CANCEL_WORDS:
                 outcome = CommandOutcome(
                     response="Action cancelled.",
                     action_status="cancelled",
@@ -103,7 +141,9 @@ class LocalVoicePipeline:
         if synthesize:
             tts_started = time.perf_counter()
             try:
-                response_audio, selected_provider = self.synthesize_with_provider(outcome.response)
+                response_audio, selected_provider = self.synthesize_with_provider(
+                    outcome.response, **job_context
+                )
                 tts_step = self._trace_step(
                     "tts",
                     "selected",
@@ -151,7 +191,12 @@ class LocalVoicePipeline:
         logger.info("[Voice Stream] Received audio input (%d bytes)", len(audio))
         stt_started = time.perf_counter()
         try:
-            transcript = self.transcribe(audio)
+            job_context = {
+                "command_id": command_kwargs.get("command_id"),
+                "session_id": command_kwargs.get("session_id"),
+                "cancellation_token": command_kwargs.get("cancellation_token"),
+            }
+            transcript = self.transcribe(audio, **job_context)
         except Exception as exc:
             logger.error("[Voice Stream] Transcription failed")
             yield {"type": "error", "message": f"Transcription error: {exc}"}
@@ -167,7 +212,10 @@ class LocalVoicePipeline:
         yield {"type": "trace", **stt_step}
 
         if not transcript.strip():
-            logger.warning("[Voice Stream] Empty transcript from STT (in %.1fms). No speech was recognized.", stt_latency)
+            logger.warning(
+                "[Voice Stream] Empty transcript from STT (in %.1fms). No speech was recognized.",
+                stt_latency,
+            )
             yield {"type": "error", "message": "No speech was recognized"}
             return
 
@@ -180,20 +228,10 @@ class LocalVoicePipeline:
 
         if pending_command and not command_kwargs.get("confirm"):
             normalized = normalize_text(transcript)
-            if normalized in {
-                "yes",
-                "y",
-                "yeah",
-                "yep",
-                "ok",
-                "okay",
-                "confirm",
-                "proceed",
-                "do it",
-            }:
+            if normalized in CONFIRM_WORDS:
                 command_kwargs["confirm"] = True
                 confirmation_step = self._trace_step("voice_confirmation", "confirmed")
-            elif normalized in {"no", "n", "nope", "cancel", "stop", "do not", "don t"}:
+            elif normalized in CANCEL_WORDS:
                 outcome = CommandOutcome(
                     response="Action cancelled.",
                     action_status="cancelled",
@@ -237,20 +275,31 @@ class LocalVoicePipeline:
             "action_status": outcome.action_status,
             "sentiment": getattr(outcome, "sentiment", "neutral"),
             "pending_command": outcome.pending_command,
+            "suggested_action": outcome.suggested_action,
             "metadata": outcome.metadata,
         }
 
         if synthesize and audio_mode != "none" and outcome.response:
             tts_started = time.perf_counter()
             tts_prov = getattr(self.tts, "provider", "unknown")
-            logger.info("[Voice Stream] Starting TTS synthesis with provider '%s' (fast_ack=%s)...", tts_prov, fast_ack)
+            logger.info(
+                "[Voice Stream] Starting TTS synthesis with provider '%s' (fast_ack=%s)...",
+                tts_prov,
+                fast_ack,
+            )
             try:
-                if hasattr(self.tts, "synthesize_stream"):
+                if self._tts_worker is None and hasattr(self.tts, "synthesize_stream"):
                     for idx, total, chunk_audio, prov in self.tts.synthesize_stream(
                         outcome.response, fast_ack=fast_ack
                     ):
                         b64 = base64.b64encode(chunk_audio).decode("ascii")
-                        logger.info("[Voice Stream] Yielding audio chunk %d/%d (%d bytes, provider=%s)", idx + 1, total, len(chunk_audio), prov)
+                        logger.info(
+                            "[Voice Stream] Yielding audio chunk %d/%d (%d bytes, provider=%s)",
+                            idx + 1,
+                            total,
+                            len(chunk_audio),
+                            prov,
+                        )
                         yield {
                             "type": "audio_chunk",
                             "index": idx,
@@ -260,9 +309,15 @@ class LocalVoicePipeline:
                             "provider": prov,
                         }
                 else:
-                    audio_data, prov = self.synthesize_with_provider(outcome.response)
+                    audio_data, prov = self.synthesize_with_provider(
+                        outcome.response, **job_context
+                    )
                     b64 = base64.b64encode(audio_data).decode("ascii")
-                    logger.info("[Voice Stream] Yielding single audio chunk (%d bytes, provider=%s)", len(audio_data), prov)
+                    logger.info(
+                        "[Voice Stream] Yielding single audio chunk (%d bytes, provider=%s)",
+                        len(audio_data),
+                        prov,
+                    )
                     yield {
                         "type": "audio_chunk",
                         "index": 0,

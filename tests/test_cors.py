@@ -3,7 +3,6 @@ from fastapi.testclient import TestClient
 import config
 from backend.app import app
 
-
 client = TestClient(app)
 
 

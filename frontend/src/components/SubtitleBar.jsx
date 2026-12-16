@@ -1,20 +1,25 @@
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import Typewriter from "./Typewriter";
 
-export default function SubtitleBar({ messages = [], enabled = true, assistantName = "MEERO" }) {
-  if (!enabled || !messages || messages.length === 0) return null;
+export default function SubtitleBar({
+  messages = [],
+  enabled = true,
+  assistantName = "MEERO",
+  streamingText = "",
+}) {
+  if (!enabled) return null;
+  if ((!messages || messages.length === 0) && !streamingText) return null;
 
   const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
   const lastAssistantMessage = [...messages].reverse().find((m) => m.role === "assistant");
+  const activeAssistantText = streamingText || lastAssistantMessage?.text || "";
 
-  if (!lastUserMessage && !lastAssistantMessage) return null;
-
-  const currentKey = (lastAssistantMessage?.createdAt || "") + (lastUserMessage?.createdAt || "");
+  if (!lastUserMessage && !activeAssistantText) return null;
 
   return (
-    <AnimatePresence mode="wait">
+    <AnimatePresence>
       <Motion.div
-        key={currentKey}
+        key="subtitle-bar"
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -6 }}
@@ -39,7 +44,7 @@ export default function SubtitleBar({ messages = [], enabled = true, assistantNa
           </div>
         )}
 
-        {lastAssistantMessage && (
+        {activeAssistantText && (
           <div className="flex items-start gap-2 text-xs md:text-sm" style={{ color: "var(--th-text)" }}>
             <span
               className="font-orbitron text-[10px] font-bold tracking-widest shrink-0 mt-0.5 select-none"
@@ -48,11 +53,15 @@ export default function SubtitleBar({ messages = [], enabled = true, assistantNa
               {`${assistantName.toUpperCase()} ›`}
             </span>
             <div className="flex-1 font-sans leading-relaxed break-words [&_p]:m-0">
-              <Typewriter
-                key={lastAssistantMessage.createdAt || lastAssistantMessage.text}
-                text={lastAssistantMessage.text}
-                speed={10}
-              />
+              {streamingText ? (
+                <span>{streamingText}</span>
+              ) : (
+                <Typewriter
+                  key={lastAssistantMessage?.createdAt || activeAssistantText}
+                  text={activeAssistantText}
+                  speed={10}
+                />
+              )}
             </div>
           </div>
         )}

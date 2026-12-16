@@ -43,6 +43,7 @@ def build_llama3_prompt(
     memory_summary: str | None = None,
     max_history: int = 5,
     include_tools: bool = True,
+    allowed_tools: tuple[str, ...] | list[str] | None = None,
 ) -> str:
     """Build a stable Llama-3 style prompt for local GGUF/GPT4All models."""
     from .tool_registry import format_tools_for_prompt
@@ -50,7 +51,7 @@ def build_llama3_prompt(
     turns = list(history or [])[-max_history:]
     system_text = get_system_prompt()
     if include_tools:
-        system_text += f"\n\n{TOOL_INSTRUCTIONS}\n\n{format_tools_for_prompt()}"
+        system_text += f"\n\n{TOOL_INSTRUCTIONS}\n\n{format_tools_for_prompt(allowed_tools)}"
     if memory_summary:
         system_text += f"\n\nMemory summary:\n{memory_summary}"
 
@@ -70,6 +71,7 @@ def build_mistral_prompt(
     memory_summary: str | None = None,
     max_history: int = 5,
     include_tools: bool = True,
+    allowed_tools: tuple[str, ...] | list[str] | None = None,
 ) -> str:
     """Build a Mistral Instruct style prompt for local GGUF/GPT4All models."""
     from .tool_registry import format_tools_for_prompt
@@ -77,7 +79,7 @@ def build_mistral_prompt(
     turns = list(history or [])[-max_history:]
     system_text = get_system_prompt()
     if include_tools:
-        system_text += f"\n\n{TOOL_INSTRUCTIONS}\n\n{format_tools_for_prompt()}"
+        system_text += f"\n\n{TOOL_INSTRUCTIONS}\n\n{format_tools_for_prompt(allowed_tools)}"
     if memory_summary:
         system_text += f"\n\nMemory summary:\n{memory_summary}"
 
@@ -99,6 +101,7 @@ def build_qwen_prompt(
     memory_summary: str | None = None,
     max_history: int = 5,
     include_tools: bool = True,
+    allowed_tools: tuple[str, ...] | list[str] | None = None,
 ) -> str:
     """Build a Qwen ChatML prompt for local GGUF models."""
     from .tool_registry import format_tools_for_prompt
@@ -106,7 +109,7 @@ def build_qwen_prompt(
     turns = list(history or [])[-max_history:]
     system_text = get_system_prompt()
     if include_tools:
-        system_text += f"\n\n{TOOL_INSTRUCTIONS}\n\n{format_tools_for_prompt()}"
+        system_text += f"\n\n{TOOL_INSTRUCTIONS}\n\n{format_tools_for_prompt(allowed_tools)}"
     if memory_summary:
         system_text += f"\n\nMemory summary:\n{memory_summary}"
 
@@ -123,6 +126,7 @@ def build_phi_prompt(
     memory_summary: str | None = None,
     max_history: int = 5,
     include_tools: bool = True,
+    allowed_tools: tuple[str, ...] | list[str] | None = None,
 ) -> str:
     """Build a Phi-3 / Phi-3.5 prompt for local GGUF models."""
     from .tool_registry import format_tools_for_prompt
@@ -130,7 +134,7 @@ def build_phi_prompt(
     turns = list(history or [])[-max_history:]
     system_text = get_system_prompt()
     if include_tools:
-        system_text += f"\n\n{TOOL_INSTRUCTIONS}\n\n{format_tools_for_prompt()}"
+        system_text += f"\n\n{TOOL_INSTRUCTIONS}\n\n{format_tools_for_prompt(allowed_tools)}"
     if memory_summary:
         system_text += f"\n\nMemory summary:\n{memory_summary}"
 
@@ -147,28 +151,77 @@ def build_local_prompt(
     history: Iterable[tuple[str, str]] | None = None,
     memory_summary: str | None = None,
     include_tools: bool = True,
+    allowed_tools: tuple[str, ...] | list[str] | None = None,
 ) -> str:
     """Choose a prompt format based on config override or the local GGUF model filename."""
     override = getattr(config, "PROMPT_FORMAT", None)
     if override:
         fmt = str(override).lower().strip()
         if fmt in ("mistral", "mixtral"):
-            return build_mistral_prompt(user_input, history, memory_summary=memory_summary, include_tools=include_tools)
+            return build_mistral_prompt(
+                user_input,
+                history,
+                memory_summary=memory_summary,
+                include_tools=include_tools,
+                allowed_tools=allowed_tools,
+            )
         if fmt == "qwen":
-            return build_qwen_prompt(user_input, history, memory_summary=memory_summary, include_tools=include_tools)
+            return build_qwen_prompt(
+                user_input,
+                history,
+                memory_summary=memory_summary,
+                include_tools=include_tools,
+                allowed_tools=allowed_tools,
+            )
         if fmt == "phi":
-            return build_phi_prompt(user_input, history, memory_summary=memory_summary, include_tools=include_tools)
+            return build_phi_prompt(
+                user_input,
+                history,
+                memory_summary=memory_summary,
+                include_tools=include_tools,
+                allowed_tools=allowed_tools,
+            )
         if fmt in ("llama", "llama3"):
-            return build_llama3_prompt(user_input, history, memory_summary=memory_summary, include_tools=include_tools)
+            return build_llama3_prompt(
+                user_input,
+                history,
+                memory_summary=memory_summary,
+                include_tools=include_tools,
+                allowed_tools=allowed_tools,
+            )
 
     normalized_name = (model_name or "").lower()
     if "mistral" in normalized_name or "mixtral" in normalized_name:
-        return build_mistral_prompt(user_input, history, memory_summary=memory_summary, include_tools=include_tools)
+        return build_mistral_prompt(
+            user_input,
+            history,
+            memory_summary=memory_summary,
+            include_tools=include_tools,
+            allowed_tools=allowed_tools,
+        )
     if "qwen" in normalized_name:
-        return build_qwen_prompt(user_input, history, memory_summary=memory_summary, include_tools=include_tools)
+        return build_qwen_prompt(
+            user_input,
+            history,
+            memory_summary=memory_summary,
+            include_tools=include_tools,
+            allowed_tools=allowed_tools,
+        )
     if "phi" in normalized_name:
-        return build_phi_prompt(user_input, history, memory_summary=memory_summary, include_tools=include_tools)
-    return build_llama3_prompt(user_input, history, memory_summary=memory_summary, include_tools=include_tools)
+        return build_phi_prompt(
+            user_input,
+            history,
+            memory_summary=memory_summary,
+            include_tools=include_tools,
+            allowed_tools=allowed_tools,
+        )
+    return build_llama3_prompt(
+        user_input,
+        history,
+        memory_summary=memory_summary,
+        include_tools=include_tools,
+        allowed_tools=allowed_tools,
+    )
 
 
 def build_external_payload(
@@ -208,7 +261,7 @@ def clean_llm_response(text: str | None) -> str:
         cleaned = cleaned.rsplit("Assistant:", 1)[-1].strip()
 
     if cleaned.startswith(SYSTEM_PROMPT):
-        cleaned = cleaned[len(SYSTEM_PROMPT):].strip()
+        cleaned = cleaned[len(SYSTEM_PROMPT) :].strip()
 
     if SYSTEM_PROMPT in cleaned:
         cleaned = cleaned.split(SYSTEM_PROMPT, 1)[-1].strip()
@@ -245,14 +298,22 @@ def extract_tool_calls(text: str | None) -> list[dict[str, Any]] | None:
     if candidate_json:
         try:
             data = json.loads(candidate_json)
-            if isinstance(data, dict) and "tool_calls" in data and isinstance(data["tool_calls"], list):
+            if (
+                isinstance(data, dict)
+                and "tool_calls" in data
+                and isinstance(data["tool_calls"], list)
+            ):
                 valid_calls = []
                 for item in data["tool_calls"]:
                     if isinstance(item, dict) and "tool" in item:
-                        valid_calls.append({
-                            "tool": str(item["tool"]),
-                            "args": item.get("args", {}) if isinstance(item.get("args"), dict) else {},
-                        })
+                        valid_calls.append(
+                            {
+                                "tool": str(item["tool"]),
+                                "args": item.get("args", {})
+                                if isinstance(item.get("args"), dict)
+                                else {},
+                            }
+                        )
                 if valid_calls:
                     return valid_calls
         except Exception:

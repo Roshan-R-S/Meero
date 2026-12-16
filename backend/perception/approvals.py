@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import secrets
 import threading
 import time
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -22,8 +22,9 @@ class ScopedApproval:
 class ScopedApprovalStore:
     """Keep approval state server-side and consume it exactly once."""
 
-    def __init__(self, ttl_seconds: float = 60.0) -> None:
+    def __init__(self, ttl_seconds: float = 60.0, max_entries: int = 512) -> None:
         self.ttl_seconds = ttl_seconds
+        self.max_entries = max(1, max_entries)
         self._records: dict[str, ScopedApproval] = {}
         self._lock = threading.Lock()
 
@@ -50,6 +51,9 @@ class ScopedApprovalStore:
         )
         with self._lock:
             self._remove_expired_locked(now)
+            while len(self._records) >= self.max_entries:
+                oldest_key = next(iter(self._records))
+                del self._records[oldest_key]
             self._records[approval.token] = approval
         return approval
 

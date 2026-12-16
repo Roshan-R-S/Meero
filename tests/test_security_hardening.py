@@ -2,8 +2,9 @@
 
 import pytest
 from fastapi.testclient import TestClient
-from backend.app import app
+
 import config
+from backend.app import app
 
 client = TestClient(app)
 
@@ -32,7 +33,7 @@ class TestSpoofedHeaders:
 
     def test_local_only_endpoint_with_spoofed_header(self, monkeypatch):
         """The local-only check uses request.client.host, not X-Forwarded-For.
-        
+
         Even with a spoofed header, the testclient should still be considered
         local because its actual client.host is 'testclient'.
         """
@@ -47,8 +48,9 @@ class TestSpoofedHeaders:
 
     def test_local_only_ignores_xff_for_auth(self, monkeypatch):
         """Verify is_local_request does not trust X-Forwarded-For header."""
-        from backend.middleware.auth import is_local_request
         from unittest.mock import MagicMock
+
+        from backend.middleware.auth import is_local_request
 
         mock_request = MagicMock()
         mock_request.client.host = "192.168.1.100"
@@ -63,6 +65,7 @@ class TestCloseAppAllowlistGuard:
 
     def test_unknown_app_rejected_in_desktop_mode(self, monkeypatch):
         import app_launcher
+
         monkeypatch.setattr(config, "LOCAL_DESKTOP_MODE", True)
         monkeypatch.setattr(config, "APP_CLOSE_ALLOWLIST", ("notepad",))
         success, message = app_launcher.close_app_by_name("totally_unknown_app")
@@ -71,7 +74,9 @@ class TestCloseAppAllowlistGuard:
 
     def test_known_app_allowed_in_desktop_mode(self, monkeypatch):
         from unittest.mock import MagicMock, patch
+
         import app_launcher
+
         monkeypatch.setattr(config, "LOCAL_DESKTOP_MODE", True)
         monkeypatch.setattr(config, "APP_CLOSE_ALLOWLIST", ("notepad",))
         # notepad is both in the allowlist AND in the process_map

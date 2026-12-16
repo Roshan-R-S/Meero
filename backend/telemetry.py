@@ -1,9 +1,9 @@
 import json
 import logging
-from logging.handlers import RotatingFileHandler
 import os
 import threading
 import time
+from logging.handlers import RotatingFileHandler
 from typing import Optional
 
 import config
@@ -18,12 +18,11 @@ def _resolve_audit_log_path() -> str:
     data_dir = getattr(config, "DATA_DIR", None)
     if data_dir:
         return os.path.abspath(os.path.join(data_dir, "audit.jsonl"))
-    return os.path.abspath(os.path.join(
-        os.path.dirname(__file__), "..", "data", "audit.jsonl"
-    ))
+    return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "audit.jsonl"))
 
 
-AUDIT_LOG_PATH = _resolve_audit_log_path()
+_DEFAULT_AUDIT_LOG_PATH = _resolve_audit_log_path()
+AUDIT_LOG_PATH = _DEFAULT_AUDIT_LOG_PATH
 
 _handler_lock = threading.Lock()
 _cached_handler = None
@@ -67,7 +66,11 @@ def log_audit_event(
     if not getattr(config, "AUDIT_LOG_ENABLED", True):
         return
     try:
-        current_path = AUDIT_LOG_PATH
+        current_path = (
+            _resolve_audit_log_path()
+            if AUDIT_LOG_PATH == _DEFAULT_AUDIT_LOG_PATH
+            else AUDIT_LOG_PATH
+        )
         os.makedirs(os.path.dirname(current_path), exist_ok=True)
         event = {
             "timestamp": time.time(),
@@ -94,7 +97,8 @@ def log_audit_event(
             args=(),
             exc_info=None,
         )
-        handler.emit(record)
-        handler.flush()
-    except Exception as e:
+        handler.handle(record)
+        with _handler_lock:
+            handler.flush()
+    except Exception:
         logger.error("Failed to write audit log")

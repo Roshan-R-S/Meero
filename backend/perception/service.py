@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import os
+import uuid
+from collections import deque
 from pathlib import Path
 from typing import Any, Callable
-import uuid
 
 import config
 
@@ -33,7 +34,11 @@ class PerceptionService:
 
     @property
     def capture_root(self) -> Path:
-        root = Path(getattr(config, "PERCEPTION_SCREENSHOT_DIR", os.path.join(config.DATA_DIR, "screenshots"))).resolve()
+        root = Path(
+            getattr(
+                config, "PERCEPTION_SCREENSHOT_DIR", os.path.join(config.DATA_DIR, "screenshots")
+            )
+        ).resolve()
         root.mkdir(parents=True, exist_ok=True)
         return root
 
@@ -81,6 +86,8 @@ class PerceptionService:
 
     def extract_ocr(self, evidence: Evidence) -> str:
         path = self._safe_capture_path(evidence)
+        if evidence.sha256 and self._sha256(path) != evidence.sha256:
+            raise ValueError("capture_artifact_integrity_mismatch")
         ocr = self.ocr_fn or self._ocr_with_tesseract
         try:
             text = ocr(path)
@@ -134,7 +141,9 @@ class PerceptionService:
         try:
             import pyautogui
         except Exception as exc:
-            raise PerceptionUnavailable("pyautogui is not available for local screen capture") from exc
+            raise PerceptionUnavailable(
+                "pyautogui is not available for local screen capture"
+            ) from exc
         return pyautogui.screenshot()
 
     @staticmethod
@@ -143,7 +152,9 @@ class PerceptionService:
             import pytesseract
             from PIL import Image
         except Exception as exc:
-            raise PerceptionUnavailable("Install pytesseract and Tesseract OCR to enable OCR") from exc
+            raise PerceptionUnavailable(
+                "Install pytesseract and Tesseract OCR to enable OCR"
+            ) from exc
         with Image.open(path) as image:
             return pytesseract.image_to_string(image)
 
@@ -154,13 +165,17 @@ class PerceptionService:
         try:
             import uiautomation as auto
         except Exception as exc:
-            raise PerceptionUnavailable("Install uiautomation to enable accessibility snapshots") from exc
+            raise PerceptionUnavailable(
+                "Install uiautomation to enable accessibility snapshots"
+            ) from exc
 
         root = auto.GetForegroundControl()
+        if root is None:
+            return {"nodes": [], "truncated": False}
         nodes: list[dict[str, str]] = []
-        pending = [root]
+        pending = deque([root])
         while pending and len(nodes) < max_nodes:
-            control = pending.pop(0)
+            control = pending.popleft()
             try:
                 nodes.append(
                     {

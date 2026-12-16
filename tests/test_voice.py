@@ -14,12 +14,12 @@ import backend.app as app_module
 from backend.schemas import CommandOutcome
 from backend.voice.audio_utils import AudioValidationError, validate_wav_bytes
 from backend.voice.conversational_stream import execute_conversational_stream
-from backend.voice.turn_state import VoiceTurnRegistry
-from backend.voice.wake_word import LocalWakeWordDetector
-from core.action_result import CancellationToken
 from backend.voice.stt_service import STTService, STTUnavailableError
 from backend.voice.tts_service import TTSService, TTSUnavailableError
+from backend.voice.turn_state import VoiceTurnRegistry
 from backend.voice.voice_pipeline import LocalVoicePipeline
+from backend.voice.wake_word import LocalWakeWordDetector
+from core.action_result import CancellationToken
 
 
 def wav_bytes(*, seconds=0.1, sample_rate=16000, channels=1, sample_width=2):
@@ -435,7 +435,8 @@ def test_voice_transcribe_endpoint_returns_safe_unavailable_response(monkeypatch
     )
 
     assert response.status_code == 503
-    assert response.json() == {"detail": "Fake STT is unavailable"}
+    assert response.json()["detail"] == "Fake STT is unavailable"
+    assert response.json()["error_id"] == response.headers["x-request-id"]
 
 
 def test_voice_command_empty_transcript_returns_stable_validation_error(monkeypatch):
@@ -453,7 +454,8 @@ def test_voice_command_empty_transcript_returns_stable_validation_error(monkeypa
     )
 
     assert response.status_code == 400
-    assert response.json() == {"detail": "No speech was recognized"}
+    assert response.json()["detail"] == "No speech was recognized"
+    assert response.json()["error_id"] == response.headers["x-request-id"]
 
 
 def test_voice_command_preserves_schema_and_returns_text_when_tts_is_unavailable(monkeypatch):
@@ -480,6 +482,7 @@ def test_voice_command_preserves_schema_and_returns_text_when_tts_is_unavailable
         "pending_command",
         "command_id",
         "approval_token",
+        "suggested_action",
         "metadata",
         "audio_base64",
         "audio_mime_type",
@@ -649,13 +652,54 @@ def test_conversational_stream_honours_turn_cancellation_before_inference():
 
 def test_voice_turn_cancel_endpoint_targets_the_matching_session(monkeypatch):
     registry = VoiceTurnRegistry()
-    turn = registry.start(command_id="voice-turn-123", session_id="voice-session", client_identity="testclient")
+    turn = registry.start(
+        command_id="voice-turn-123", session_id="voice-session", client_identity="testclient"
+    )
     monkeypatch.setattr(app_module, "_voice_turns", registry)
     monkeypatch.setattr(app_module.config, "MEERO_API_KEY", "")
     client = TestClient(app_module.app)
 
-    response = client.post("/voice-turns/voice-turn-123/cancel", json={"session_id": "voice-session"})
+    response = client.post(
+        "/voice-turns/voice-turn-123/cancel", json={"session_id": "voice-session"}
+    )
 
     assert response.status_code == 200
     assert response.json()["status"] == "cancelled"
     assert turn.cancellation.is_cancelled()
+
+
+def test_voice_command_and_stream_do_not_execute_pending_command_on_spoken_no(monkeypatch):
+    monkeypatch.setattr(app_module.config, "MEERO_API_KEY", "")
+    monkeypatch.setattr(app_module.config, "LOCAL_DESKTOP_MODE", True)
+    monkeypatch.setattr(app_module.config, "WEB_SAFE_MODE", False)
+    monkeypatch.setattr(app_module.config, "APP_CLOSE_ALLOWLIST", ("notepad",))
+    monkeypatch.setattr(
+        app_module,
+        "voice_pipeline",
+        LocalVoicePipeline(FakeSTT("no"), FakeTTS()),
+    )
+    token = app_module._approval_store.issue(
+        command="close notepad", session_id="voice-sec", client_identity="testclient"
+    ).token
+    client = TestClient(app_module.app)
+
+    resp = client.post(
+        "/voice-command",
+        data={"approval_token": token, "session_id": "voice-sec"},
+        files={"audio": ("voice.wav", wav_bytes(), "audio/wav")},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["action_status"] == "cancelled"
+
+    token2 = app_module._approval_store.issue(
+        command="close notepad", session_id="voice-sec", client_identity="testclient"
+    ).token
+    stream_resp = client.post(
+        "/voice-command/stream",
+        data={"approval_token": token2, "session_id": "voice-sec"},
+        files={"audio": ("voice.wav", wav_bytes(), "audio/wav")},
+    )
+    assert stream_resp.status_code == 200
+    events = [json.loads(line) for line in stream_resp.text.strip().split("\n") if line.strip()]
+    final_evt = next(evt for evt in events if evt["type"] == "text_final")
+    assert final_evt["action_status"] == "cancelled"
