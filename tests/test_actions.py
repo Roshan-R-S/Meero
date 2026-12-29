@@ -125,8 +125,9 @@ class TestProcessCommand:
         assert "not allowed" in response
         mock_startfile.assert_not_called()
 
-    @patch("core.actions.subprocess.run")
+    @patch("app_launcher.subprocess.run")
     def test_close_notepad(self, mock_run, actions, monkeypatch):
+        monkeypatch.setattr("app_launcher.single_window_pid", lambda name: 12345)
         monkeypatch.setattr("config.APP_CLOSE_ALLOWLIST", ("notepad",))
         mock_run.return_value.returncode = 0
         act, engine = actions
@@ -137,7 +138,7 @@ class TestProcessCommand:
         assert "should i continue" in response.lower()
         mock_run.assert_called_once()
 
-    @patch("core.actions.subprocess.run")
+    @patch("app_launcher.subprocess.run")
     def test_close_app_blocked_by_allowlist(self, mock_run, actions, monkeypatch):
         monkeypatch.setattr("config.APP_CLOSE_ALLOWLIST", ("notepad",))
         act, engine = actions

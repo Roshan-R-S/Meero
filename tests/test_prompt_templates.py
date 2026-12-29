@@ -18,7 +18,7 @@ def test_llama3_prompt_includes_summary_and_recent_history_only():
     assert "q1" not in prompt
     assert "q2" in prompt
     assert "current question" in prompt
-    assert prompt.endswith("<|start_header_id|>assistant<|end_header_id|>\n")
+    assert prompt.endswith("<|start_header_id|>assistant<|end_header_id|>\n\n")
 
 
 def test_external_payload_keeps_structured_context():

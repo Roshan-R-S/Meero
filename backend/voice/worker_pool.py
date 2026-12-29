@@ -17,6 +17,14 @@ from core.action_result import ActionCancelled, CancellationToken
 
 
 def _voice_worker_main(kind: str, provider: str, input_queue, output_queue) -> None:
+    parent = multiprocessing.parent_process()
+    if parent is not None and os.name == "nt":
+
+        def stop_on_parent_exit():
+            parent.join()
+            os._exit(0)
+
+        threading.Thread(target=stop_on_parent_exit, daemon=True).start()
     if kind == "stt":
         from .stt_service import STTService
 
@@ -40,7 +48,20 @@ def _voice_worker_main(kind: str, provider: str, input_queue, output_queue) -> N
             return
         job_id, operation, payload, _metadata = job
         try:
-            if operation == "ping":
+            if operation == "device" and kind == "llm":
+                result = service.runtime_device()
+            elif operation == "ping":
+                if kind == "stt" and provider == "vosk":
+                    service._get_vosk_model()
+                if kind == "tts" and provider == "xtts" and config.VOICE_CLONE_REFERENCE_AUDIOS:
+                    model = service._get_xtts_model()
+                    refs = [
+                        os.path.realpath(p)
+                        for p in config.VOICE_CLONE_REFERENCE_AUDIOS
+                        if os.path.isfile(p)
+                    ]
+                    if refs:
+                        service._get_xtts_latents(model, refs)
                 result = True
             elif operation == "transcribe":
                 result = service.transcribe(payload)
@@ -251,6 +272,9 @@ class SupervisedLocalLLM:
     def __init__(self, model_path: str):
         self.model_filename = os.path.basename(model_path)
         self._worker = SupervisedVoiceWorker("llm", model_path)
+
+    def runtime_device(self):
+        return self._worker.call("device", "", timeout=5)
 
     def warm(self) -> None:
         self._worker.call(

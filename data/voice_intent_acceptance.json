@@ -1,0 +1,3005 @@
+{
+ "description": "Frozen synthetic families. Never use for selection or calibration. Variants are correlated.",
+ "cases": [
+  {
+   "query": "hi welcome back",
+   "expected_intent": "greeting",
+   "family": "greeting-0"
+  },
+  {
+   "query": "morning sunshine",
+   "expected_intent": "greeting",
+   "family": "greeting-1"
+  },
+  {
+   "query": "hi it's me again",
+   "expected_intent": "greeting",
+   "family": "greeting-2"
+  },
+  {
+   "query": "good afternoon pal",
+   "expected_intent": "greeting",
+   "family": "greeting-3"
+  },
+  {
+   "query": "a very good evening",
+   "expected_intent": "greeting",
+   "family": "greeting-4"
+  },
+  {
+   "query": "hey buddy hello",
+   "expected_intent": "greeting",
+   "family": "greeting-5"
+  },
+  {
+   "query": "hey there meero hi welcome back",
+   "expected_intent": "greeting",
+   "family": "greeting-0"
+  },
+  {
+   "query": "hey there meero morning sunshine",
+   "expected_intent": "greeting",
+   "family": "greeting-1"
+  },
+  {
+   "query": "hey there meero hi it's me again",
+   "expected_intent": "greeting",
+   "family": "greeting-2"
+  },
+  {
+   "query": "hey there meero good afternoon pal",
+   "expected_intent": "greeting",
+   "family": "greeting-3"
+  },
+  {
+   "query": "hey there meero a very good evening",
+   "expected_intent": "greeting",
+   "family": "greeting-4"
+  },
+  {
+   "query": "hey there meero hey buddy hello",
+   "expected_intent": "greeting",
+   "family": "greeting-5"
+  },
+  {
+   "query": "well then hi welcome back",
+   "expected_intent": "greeting",
+   "family": "greeting-0"
+  },
+  {
+   "query": "well then morning sunshine",
+   "expected_intent": "greeting",
+   "family": "greeting-1"
+  },
+  {
+   "query": "well then hi it's me again",
+   "expected_intent": "greeting",
+   "family": "greeting-2"
+  },
+  {
+   "query": "well then good afternoon pal",
+   "expected_intent": "greeting",
+   "family": "greeting-3"
+  },
+  {
+   "query": "well then a very good evening",
+   "expected_intent": "greeting",
+   "family": "greeting-4"
+  },
+  {
+   "query": "well then hey buddy hello",
+   "expected_intent": "greeting",
+   "family": "greeting-5"
+  },
+  {
+   "query": "okay my friend hi welcome back",
+   "expected_intent": "greeting",
+   "family": "greeting-0"
+  },
+  {
+   "query": "okay my friend morning sunshine",
+   "expected_intent": "greeting",
+   "family": "greeting-1"
+  },
+  {
+   "query": "okay my friend hi it's me again",
+   "expected_intent": "greeting",
+   "family": "greeting-2"
+  },
+  {
+   "query": "okay my friend good afternoon pal",
+   "expected_intent": "greeting",
+   "family": "greeting-3"
+  },
+  {
+   "query": "okay my friend a very good evening",
+   "expected_intent": "greeting",
+   "family": "greeting-4"
+  },
+  {
+   "query": "okay my friend hey buddy hello",
+   "expected_intent": "greeting",
+   "family": "greeting-5"
+  },
+  {
+   "query": "hey miro hi welcome back",
+   "expected_intent": "greeting",
+   "family": "greeting-0"
+  },
+  {
+   "query": "time for me to head out",
+   "expected_intent": "goodbye",
+   "family": "goodbye-0"
+  },
+  {
+   "query": "catch you another day",
+   "expected_intent": "goodbye",
+   "family": "goodbye-1"
+  },
+  {
+   "query": "talk again next week",
+   "expected_intent": "goodbye",
+   "family": "goodbye-3"
+  },
+  {
+   "query": "i must say farewell",
+   "expected_intent": "goodbye",
+   "family": "goodbye-4"
+  },
+  {
+   "query": "see you on monday",
+   "expected_intent": "goodbye",
+   "family": "goodbye-5"
+  },
+  {
+   "query": "hey there meero time for me to head out",
+   "expected_intent": "goodbye",
+   "family": "goodbye-0"
+  },
+  {
+   "query": "hey there meero catch you another day",
+   "expected_intent": "goodbye",
+   "family": "goodbye-1"
+  },
+  {
+   "query": "hey there meero bye for the evening",
+   "expected_intent": "goodbye",
+   "family": "goodbye-2"
+  },
+  {
+   "query": "hey there meero talk again next week",
+   "expected_intent": "goodbye",
+   "family": "goodbye-3"
+  },
+  {
+   "query": "hey there meero i must say farewell",
+   "expected_intent": "goodbye",
+   "family": "goodbye-4"
+  },
+  {
+   "query": "hey there meero see you on monday",
+   "expected_intent": "goodbye",
+   "family": "goodbye-5"
+  },
+  {
+   "query": "well then time for me to head out",
+   "expected_intent": "goodbye",
+   "family": "goodbye-0"
+  },
+  {
+   "query": "well then catch you another day",
+   "expected_intent": "goodbye",
+   "family": "goodbye-1"
+  },
+  {
+   "query": "well then bye for the evening",
+   "expected_intent": "goodbye",
+   "family": "goodbye-2"
+  },
+  {
+   "query": "well then talk again next week",
+   "expected_intent": "goodbye",
+   "family": "goodbye-3"
+  },
+  {
+   "query": "well then i must say farewell",
+   "expected_intent": "goodbye",
+   "family": "goodbye-4"
+  },
+  {
+   "query": "well then see you on monday",
+   "expected_intent": "goodbye",
+   "family": "goodbye-5"
+  },
+  {
+   "query": "okay my friend time for me to head out",
+   "expected_intent": "goodbye",
+   "family": "goodbye-0"
+  },
+  {
+   "query": "okay my friend catch you another day",
+   "expected_intent": "goodbye",
+   "family": "goodbye-1"
+  },
+  {
+   "query": "okay my friend bye for the evening",
+   "expected_intent": "goodbye",
+   "family": "goodbye-2"
+  },
+  {
+   "query": "okay my friend talk again next week",
+   "expected_intent": "goodbye",
+   "family": "goodbye-3"
+  },
+  {
+   "query": "okay my friend i must say farewell",
+   "expected_intent": "goodbye",
+   "family": "goodbye-4"
+  },
+  {
+   "query": "okay my friend see you on monday",
+   "expected_intent": "goodbye",
+   "family": "goodbye-5"
+  },
+  {
+   "query": "hey miro time for me to head out",
+   "expected_intent": "goodbye",
+   "family": "goodbye-0"
+  },
+  {
+   "query": "hey miro catch you another day",
+   "expected_intent": "goodbye",
+   "family": "goodbye-1"
+  },
+  {
+   "query": "i owe you one thanks",
+   "expected_intent": "thanks",
+   "family": "thanks-0"
+  },
+  {
+   "query": "thank you for listening",
+   "expected_intent": "thanks",
+   "family": "thanks-1"
+  },
+  {
+   "query": "thanks for that tip",
+   "expected_intent": "thanks",
+   "family": "thanks-2"
+  },
+  {
+   "query": "many thanks indeed",
+   "expected_intent": "thanks",
+   "family": "thanks-3"
+  },
+  {
+   "query": "cheers for helping me",
+   "expected_intent": "thanks",
+   "family": "thanks-5"
+  },
+  {
+   "query": "hey there meero i owe you one thanks",
+   "expected_intent": "thanks",
+   "family": "thanks-0"
+  },
+  {
+   "query": "hey there meero thank you for listening",
+   "expected_intent": "thanks",
+   "family": "thanks-1"
+  },
+  {
+   "query": "hey there meero thanks for that tip",
+   "expected_intent": "thanks",
+   "family": "thanks-2"
+  },
+  {
+   "query": "hey there meero many thanks indeed",
+   "expected_intent": "thanks",
+   "family": "thanks-3"
+  },
+  {
+   "query": "hey there meero i appreciate your help today",
+   "expected_intent": "thanks",
+   "family": "thanks-4"
+  },
+  {
+   "query": "hey there meero cheers for helping me",
+   "expected_intent": "thanks",
+   "family": "thanks-5"
+  },
+  {
+   "query": "well then i owe you one thanks",
+   "expected_intent": "thanks",
+   "family": "thanks-0"
+  },
+  {
+   "query": "well then thank you for listening",
+   "expected_intent": "thanks",
+   "family": "thanks-1"
+  },
+  {
+   "query": "well then thanks for that tip",
+   "expected_intent": "thanks",
+   "family": "thanks-2"
+  },
+  {
+   "query": "well then many thanks indeed",
+   "expected_intent": "thanks",
+   "family": "thanks-3"
+  },
+  {
+   "query": "well then i appreciate your help today",
+   "expected_intent": "thanks",
+   "family": "thanks-4"
+  },
+  {
+   "query": "well then cheers for helping me",
+   "expected_intent": "thanks",
+   "family": "thanks-5"
+  },
+  {
+   "query": "okay my friend i owe you one thanks",
+   "expected_intent": "thanks",
+   "family": "thanks-0"
+  },
+  {
+   "query": "okay my friend thank you for listening",
+   "expected_intent": "thanks",
+   "family": "thanks-1"
+  },
+  {
+   "query": "okay my friend thanks for that tip",
+   "expected_intent": "thanks",
+   "family": "thanks-2"
+  },
+  {
+   "query": "okay my friend many thanks indeed",
+   "expected_intent": "thanks",
+   "family": "thanks-3"
+  },
+  {
+   "query": "okay my friend i appreciate your help today",
+   "expected_intent": "thanks",
+   "family": "thanks-4"
+  },
+  {
+   "query": "okay my friend cheers for helping me",
+   "expected_intent": "thanks",
+   "family": "thanks-5"
+  },
+  {
+   "query": "hey miro i owe you one thanks",
+   "expected_intent": "thanks",
+   "family": "thanks-0"
+  },
+  {
+   "query": "hey miro thank you for listening",
+   "expected_intent": "thanks",
+   "family": "thanks-1"
+  },
+  {
+   "query": "give us a funny one",
+   "expected_intent": "jokes",
+   "family": "jokes-0"
+  },
+  {
+   "query": "got a pun for today",
+   "expected_intent": "jokes",
+   "family": "jokes-1"
+  },
+  {
+   "query": "tell a silly joke",
+   "expected_intent": "jokes",
+   "family": "jokes-2"
+  },
+  {
+   "query": "make my friends laugh",
+   "expected_intent": "jokes",
+   "family": "jokes-3"
+  },
+  {
+   "query": "i need some comedy",
+   "expected_intent": "jokes",
+   "family": "jokes-4"
+  },
+  {
+   "query": "any good jokes left",
+   "expected_intent": "jokes",
+   "family": "jokes-5"
+  },
+  {
+   "query": "hey there meero give us a funny one",
+   "expected_intent": "jokes",
+   "family": "jokes-0"
+  },
+  {
+   "query": "hey there meero got a pun for today",
+   "expected_intent": "jokes",
+   "family": "jokes-1"
+  },
+  {
+   "query": "hey there meero tell a silly joke",
+   "expected_intent": "jokes",
+   "family": "jokes-2"
+  },
+  {
+   "query": "hey there meero make my friends laugh",
+   "expected_intent": "jokes",
+   "family": "jokes-3"
+  },
+  {
+   "query": "hey there meero i need some comedy",
+   "expected_intent": "jokes",
+   "family": "jokes-4"
+  },
+  {
+   "query": "hey there meero any good jokes left",
+   "expected_intent": "jokes",
+   "family": "jokes-5"
+  },
+  {
+   "query": "well then give us a funny one",
+   "expected_intent": "jokes",
+   "family": "jokes-0"
+  },
+  {
+   "query": "well then got a pun for today",
+   "expected_intent": "jokes",
+   "family": "jokes-1"
+  },
+  {
+   "query": "well then tell a silly joke",
+   "expected_intent": "jokes",
+   "family": "jokes-2"
+  },
+  {
+   "query": "well then make my friends laugh",
+   "expected_intent": "jokes",
+   "family": "jokes-3"
+  },
+  {
+   "query": "well then i need some comedy",
+   "expected_intent": "jokes",
+   "family": "jokes-4"
+  },
+  {
+   "query": "well then any good jokes left",
+   "expected_intent": "jokes",
+   "family": "jokes-5"
+  },
+  {
+   "query": "okay my friend give us a funny one",
+   "expected_intent": "jokes",
+   "family": "jokes-0"
+  },
+  {
+   "query": "okay my friend got a pun for today",
+   "expected_intent": "jokes",
+   "family": "jokes-1"
+  },
+  {
+   "query": "okay my friend tell a silly joke",
+   "expected_intent": "jokes",
+   "family": "jokes-2"
+  },
+  {
+   "query": "okay my friend make my friends laugh",
+   "expected_intent": "jokes",
+   "family": "jokes-3"
+  },
+  {
+   "query": "okay my friend i need some comedy",
+   "expected_intent": "jokes",
+   "family": "jokes-4"
+  },
+  {
+   "query": "okay my friend any good jokes left",
+   "expected_intent": "jokes",
+   "family": "jokes-5"
+  },
+  {
+   "query": "hey miro give us a funny one",
+   "expected_intent": "jokes",
+   "family": "jokes-0"
+  },
+  {
+   "query": "what should my friends call you",
+   "expected_intent": "Identity",
+   "family": "Identity-0"
+  },
+  {
+   "query": "state your assistant name",
+   "expected_intent": "Identity",
+   "family": "Identity-1"
+  },
+  {
+   "query": "how do you introduce yourself",
+   "expected_intent": "Identity",
+   "family": "Identity-2"
+  },
+  {
+   "query": "who is talking to me",
+   "expected_intent": "Identity",
+   "family": "Identity-3"
+  },
+  {
+   "query": "what kind of assistant are you",
+   "expected_intent": "Identity",
+   "family": "Identity-4"
+  },
+  {
+   "query": "remind me who you are",
+   "expected_intent": "Identity",
+   "family": "Identity-5"
+  },
+  {
+   "query": "hey there meero what should my friends call you",
+   "expected_intent": "Identity",
+   "family": "Identity-0"
+  },
+  {
+   "query": "hey there meero state your assistant name",
+   "expected_intent": "Identity",
+   "family": "Identity-1"
+  },
+  {
+   "query": "hey there meero how do you introduce yourself",
+   "expected_intent": "Identity",
+   "family": "Identity-2"
+  },
+  {
+   "query": "hey there meero who is talking to me",
+   "expected_intent": "Identity",
+   "family": "Identity-3"
+  },
+  {
+   "query": "hey there meero what kind of assistant are you",
+   "expected_intent": "Identity",
+   "family": "Identity-4"
+  },
+  {
+   "query": "hey there meero remind me who you are",
+   "expected_intent": "Identity",
+   "family": "Identity-5"
+  },
+  {
+   "query": "well then what should my friends call you",
+   "expected_intent": "Identity",
+   "family": "Identity-0"
+  },
+  {
+   "query": "well then state your assistant name",
+   "expected_intent": "Identity",
+   "family": "Identity-1"
+  },
+  {
+   "query": "well then how do you introduce yourself",
+   "expected_intent": "Identity",
+   "family": "Identity-2"
+  },
+  {
+   "query": "well then who is talking to me",
+   "expected_intent": "Identity",
+   "family": "Identity-3"
+  },
+  {
+   "query": "well then what kind of assistant are you",
+   "expected_intent": "Identity",
+   "family": "Identity-4"
+  },
+  {
+   "query": "well then remind me who you are",
+   "expected_intent": "Identity",
+   "family": "Identity-5"
+  },
+  {
+   "query": "okay my friend what should my friends call you",
+   "expected_intent": "Identity",
+   "family": "Identity-0"
+  },
+  {
+   "query": "okay my friend state your assistant name",
+   "expected_intent": "Identity",
+   "family": "Identity-1"
+  },
+  {
+   "query": "okay my friend how do you introduce yourself",
+   "expected_intent": "Identity",
+   "family": "Identity-2"
+  },
+  {
+   "query": "okay my friend who is talking to me",
+   "expected_intent": "Identity",
+   "family": "Identity-3"
+  },
+  {
+   "query": "okay my friend what kind of assistant are you",
+   "expected_intent": "Identity",
+   "family": "Identity-4"
+  },
+  {
+   "query": "okay my friend remind me who you are",
+   "expected_intent": "Identity",
+   "family": "Identity-5"
+  },
+  {
+   "query": "hey miro what should my friends call you",
+   "expected_intent": "Identity",
+   "family": "Identity-0"
+  },
+  {
+   "query": "which weekday is today",
+   "expected_intent": "datetime",
+   "family": "datetime-0"
+  },
+  {
+   "query": "tell us the local time",
+   "expected_intent": "datetime",
+   "family": "datetime-1"
+  },
+  {
+   "query": "check today's date please",
+   "expected_intent": "datetime",
+   "family": "datetime-2"
+  },
+  {
+   "query": "what hour are we in",
+   "expected_intent": "datetime",
+   "family": "datetime-3"
+  },
+  {
+   "query": "read the current clock",
+   "expected_intent": "datetime",
+   "family": "datetime-4"
+  },
+  {
+   "query": "hey there meero which weekday is today",
+   "expected_intent": "datetime",
+   "family": "datetime-0"
+  },
+  {
+   "query": "hey there meero tell us the local time",
+   "expected_intent": "datetime",
+   "family": "datetime-1"
+  },
+  {
+   "query": "hey there meero check today's date please",
+   "expected_intent": "datetime",
+   "family": "datetime-2"
+  },
+  {
+   "query": "hey there meero what hour are we in",
+   "expected_intent": "datetime",
+   "family": "datetime-3"
+  },
+  {
+   "query": "hey there meero read the current clock",
+   "expected_intent": "datetime",
+   "family": "datetime-4"
+  },
+  {
+   "query": "hey there meero what month is it now",
+   "expected_intent": "datetime",
+   "family": "datetime-5"
+  },
+  {
+   "query": "well then which weekday is today",
+   "expected_intent": "datetime",
+   "family": "datetime-0"
+  },
+  {
+   "query": "well then tell us the local time",
+   "expected_intent": "datetime",
+   "family": "datetime-1"
+  },
+  {
+   "query": "well then check today's date please",
+   "expected_intent": "datetime",
+   "family": "datetime-2"
+  },
+  {
+   "query": "well then what hour are we in",
+   "expected_intent": "datetime",
+   "family": "datetime-3"
+  },
+  {
+   "query": "well then read the current clock",
+   "expected_intent": "datetime",
+   "family": "datetime-4"
+  },
+  {
+   "query": "well then what month is it now",
+   "expected_intent": "datetime",
+   "family": "datetime-5"
+  },
+  {
+   "query": "okay my friend which weekday is today",
+   "expected_intent": "datetime",
+   "family": "datetime-0"
+  },
+  {
+   "query": "okay my friend tell us the local time",
+   "expected_intent": "datetime",
+   "family": "datetime-1"
+  },
+  {
+   "query": "okay my friend check today's date please",
+   "expected_intent": "datetime",
+   "family": "datetime-2"
+  },
+  {
+   "query": "okay my friend what hour are we in",
+   "expected_intent": "datetime",
+   "family": "datetime-3"
+  },
+  {
+   "query": "okay my friend read the current clock",
+   "expected_intent": "datetime",
+   "family": "datetime-4"
+  },
+  {
+   "query": "okay my friend what month is it now",
+   "expected_intent": "datetime",
+   "family": "datetime-5"
+  },
+  {
+   "query": "hey miro which weekday is today",
+   "expected_intent": "datetime",
+   "family": "datetime-0"
+  },
+  {
+   "query": "hey miro tell us the local time",
+   "expected_intent": "datetime",
+   "family": "datetime-1"
+  },
+  {
+   "query": "how's everything going with you",
+   "expected_intent": "whatsup",
+   "family": "whatsup-0"
+  },
+  {
+   "query": "you doing okay today",
+   "expected_intent": "whatsup",
+   "family": "whatsup-1"
+  },
+  {
+   "query": "how are things on your end",
+   "expected_intent": "whatsup",
+   "family": "whatsup-3"
+  },
+  {
+   "query": "are you feeling alright",
+   "expected_intent": "whatsup",
+   "family": "whatsup-4"
+  },
+  {
+   "query": "hey there meero how's everything going with you",
+   "expected_intent": "whatsup",
+   "family": "whatsup-0"
+  },
+  {
+   "query": "hey there meero you doing okay today",
+   "expected_intent": "whatsup",
+   "family": "whatsup-1"
+  },
+  {
+   "query": "hey there meero how have you been lately",
+   "expected_intent": "whatsup",
+   "family": "whatsup-2"
+  },
+  {
+   "query": "hey there meero how are things on your end",
+   "expected_intent": "whatsup",
+   "family": "whatsup-3"
+  },
+  {
+   "query": "hey there meero are you feeling alright",
+   "expected_intent": "whatsup",
+   "family": "whatsup-4"
+  },
+  {
+   "query": "hey there meero what's new with you",
+   "expected_intent": "whatsup",
+   "family": "whatsup-5"
+  },
+  {
+   "query": "well then how's everything going with you",
+   "expected_intent": "whatsup",
+   "family": "whatsup-0"
+  },
+  {
+   "query": "well then you doing okay today",
+   "expected_intent": "whatsup",
+   "family": "whatsup-1"
+  },
+  {
+   "query": "well then how have you been lately",
+   "expected_intent": "whatsup",
+   "family": "whatsup-2"
+  },
+  {
+   "query": "well then how are things on your end",
+   "expected_intent": "whatsup",
+   "family": "whatsup-3"
+  },
+  {
+   "query": "well then are you feeling alright",
+   "expected_intent": "whatsup",
+   "family": "whatsup-4"
+  },
+  {
+   "query": "well then what's new with you",
+   "expected_intent": "whatsup",
+   "family": "whatsup-5"
+  },
+  {
+   "query": "okay my friend how's everything going with you",
+   "expected_intent": "whatsup",
+   "family": "whatsup-0"
+  },
+  {
+   "query": "okay my friend you doing okay today",
+   "expected_intent": "whatsup",
+   "family": "whatsup-1"
+  },
+  {
+   "query": "okay my friend how have you been lately",
+   "expected_intent": "whatsup",
+   "family": "whatsup-2"
+  },
+  {
+   "query": "okay my friend how are things on your end",
+   "expected_intent": "whatsup",
+   "family": "whatsup-3"
+  },
+  {
+   "query": "okay my friend are you feeling alright",
+   "expected_intent": "whatsup",
+   "family": "whatsup-4"
+  },
+  {
+   "query": "okay my friend what's new with you",
+   "expected_intent": "whatsup",
+   "family": "whatsup-5"
+  },
+  {
+   "query": "hey miro how's everything going with you",
+   "expected_intent": "whatsup",
+   "family": "whatsup-0"
+  },
+  {
+   "query": "hey miro you doing okay today",
+   "expected_intent": "whatsup",
+   "family": "whatsup-1"
+  },
+  {
+   "query": "hey miro how have you been lately",
+   "expected_intent": "whatsup",
+   "family": "whatsup-2"
+  },
+  {
+   "query": "hahaha i can't breathe",
+   "expected_intent": "haha",
+   "family": "haha-0"
+  },
+  {
+   "query": "that cracked me up",
+   "expected_intent": "haha",
+   "family": "haha-1"
+  },
+  {
+   "query": "lol that was funny",
+   "expected_intent": "haha",
+   "family": "haha-2"
+  },
+  {
+   "query": "hehe good one",
+   "expected_intent": "haha",
+   "family": "haha-4"
+  },
+  {
+   "query": "rofl that got me",
+   "expected_intent": "haha",
+   "family": "haha-5"
+  },
+  {
+   "query": "hey there meero hahaha i can't breathe",
+   "expected_intent": "haha",
+   "family": "haha-0"
+  },
+  {
+   "query": "hey there meero that cracked me up",
+   "expected_intent": "haha",
+   "family": "haha-1"
+  },
+  {
+   "query": "hey there meero lol that was funny",
+   "expected_intent": "haha",
+   "family": "haha-2"
+  },
+  {
+   "query": "hey there meero i am laughing so hard",
+   "expected_intent": "haha",
+   "family": "haha-3"
+  },
+  {
+   "query": "hey there meero hehe good one",
+   "expected_intent": "haha",
+   "family": "haha-4"
+  },
+  {
+   "query": "hey there meero rofl that got me",
+   "expected_intent": "haha",
+   "family": "haha-5"
+  },
+  {
+   "query": "well then hahaha i can't breathe",
+   "expected_intent": "haha",
+   "family": "haha-0"
+  },
+  {
+   "query": "well then that cracked me up",
+   "expected_intent": "haha",
+   "family": "haha-1"
+  },
+  {
+   "query": "well then lol that was funny",
+   "expected_intent": "haha",
+   "family": "haha-2"
+  },
+  {
+   "query": "well then i am laughing so hard",
+   "expected_intent": "haha",
+   "family": "haha-3"
+  },
+  {
+   "query": "well then hehe good one",
+   "expected_intent": "haha",
+   "family": "haha-4"
+  },
+  {
+   "query": "well then rofl that got me",
+   "expected_intent": "haha",
+   "family": "haha-5"
+  },
+  {
+   "query": "okay my friend hahaha i can't breathe",
+   "expected_intent": "haha",
+   "family": "haha-0"
+  },
+  {
+   "query": "okay my friend that cracked me up",
+   "expected_intent": "haha",
+   "family": "haha-1"
+  },
+  {
+   "query": "okay my friend lol that was funny",
+   "expected_intent": "haha",
+   "family": "haha-2"
+  },
+  {
+   "query": "okay my friend i am laughing so hard",
+   "expected_intent": "haha",
+   "family": "haha-3"
+  },
+  {
+   "query": "okay my friend hehe good one",
+   "expected_intent": "haha",
+   "family": "haha-4"
+  },
+  {
+   "query": "okay my friend rofl that got me",
+   "expected_intent": "haha",
+   "family": "haha-5"
+  },
+  {
+   "query": "hey miro hahaha i can't breathe",
+   "expected_intent": "haha",
+   "family": "haha-0"
+  },
+  {
+   "query": "hey miro that cracked me up",
+   "expected_intent": "haha",
+   "family": "haha-1"
+  },
+  {
+   "query": "whose work created you",
+   "expected_intent": "programmer",
+   "family": "programmer-0"
+  },
+  {
+   "query": "which developer wrote your code",
+   "expected_intent": "programmer",
+   "family": "programmer-1"
+  },
+  {
+   "query": "give me your creator's name",
+   "expected_intent": "programmer",
+   "family": "programmer-2"
+  },
+  {
+   "query": "who designed your software",
+   "expected_intent": "programmer",
+   "family": "programmer-3"
+  },
+  {
+   "query": "who brought you into existence",
+   "expected_intent": "programmer",
+   "family": "programmer-4"
+  },
+  {
+   "query": "which person programmed you",
+   "expected_intent": "programmer",
+   "family": "programmer-5"
+  },
+  {
+   "query": "hey there meero whose work created you",
+   "expected_intent": "programmer",
+   "family": "programmer-0"
+  },
+  {
+   "query": "hey there meero which developer wrote your code",
+   "expected_intent": "programmer",
+   "family": "programmer-1"
+  },
+  {
+   "query": "hey there meero give me your creator's name",
+   "expected_intent": "programmer",
+   "family": "programmer-2"
+  },
+  {
+   "query": "hey there meero who designed your software",
+   "expected_intent": "programmer",
+   "family": "programmer-3"
+  },
+  {
+   "query": "hey there meero who brought you into existence",
+   "expected_intent": "programmer",
+   "family": "programmer-4"
+  },
+  {
+   "query": "hey there meero which person programmed you",
+   "expected_intent": "programmer",
+   "family": "programmer-5"
+  },
+  {
+   "query": "well then whose work created you",
+   "expected_intent": "programmer",
+   "family": "programmer-0"
+  },
+  {
+   "query": "well then which developer wrote your code",
+   "expected_intent": "programmer",
+   "family": "programmer-1"
+  },
+  {
+   "query": "well then give me your creator's name",
+   "expected_intent": "programmer",
+   "family": "programmer-2"
+  },
+  {
+   "query": "well then who designed your software",
+   "expected_intent": "programmer",
+   "family": "programmer-3"
+  },
+  {
+   "query": "well then who brought you into existence",
+   "expected_intent": "programmer",
+   "family": "programmer-4"
+  },
+  {
+   "query": "well then which person programmed you",
+   "expected_intent": "programmer",
+   "family": "programmer-5"
+  },
+  {
+   "query": "okay my friend whose work created you",
+   "expected_intent": "programmer",
+   "family": "programmer-0"
+  },
+  {
+   "query": "okay my friend which developer wrote your code",
+   "expected_intent": "programmer",
+   "family": "programmer-1"
+  },
+  {
+   "query": "okay my friend give me your creator's name",
+   "expected_intent": "programmer",
+   "family": "programmer-2"
+  },
+  {
+   "query": "okay my friend who designed your software",
+   "expected_intent": "programmer",
+   "family": "programmer-3"
+  },
+  {
+   "query": "okay my friend who brought you into existence",
+   "expected_intent": "programmer",
+   "family": "programmer-4"
+  },
+  {
+   "query": "okay my friend which person programmed you",
+   "expected_intent": "programmer",
+   "family": "programmer-5"
+  },
+  {
+   "query": "hey miro whose work created you",
+   "expected_intent": "programmer",
+   "family": "programmer-0"
+  },
+  {
+   "query": "you are utterly clueless",
+   "expected_intent": "insult",
+   "family": "insult-0"
+  },
+  {
+   "query": "you useless bot",
+   "expected_intent": "insult",
+   "family": "insult-1"
+  },
+  {
+   "query": "you're acting really dumb",
+   "expected_intent": "insult",
+   "family": "insult-2"
+  },
+  {
+   "query": "you're a terrible assistant",
+   "expected_intent": "insult",
+   "family": "insult-3"
+  },
+  {
+   "query": "you are quite foolish",
+   "expected_intent": "insult",
+   "family": "insult-4"
+  },
+  {
+   "query": "what a stupid bot you are",
+   "expected_intent": "insult",
+   "family": "insult-5"
+  },
+  {
+   "query": "hey there meero you are utterly clueless",
+   "expected_intent": "insult",
+   "family": "insult-0"
+  },
+  {
+   "query": "hey there meero you useless bot",
+   "expected_intent": "insult",
+   "family": "insult-1"
+  },
+  {
+   "query": "hey there meero you're acting really dumb",
+   "expected_intent": "insult",
+   "family": "insult-2"
+  },
+  {
+   "query": "hey there meero you're a terrible assistant",
+   "expected_intent": "insult",
+   "family": "insult-3"
+  },
+  {
+   "query": "hey there meero you are quite foolish",
+   "expected_intent": "insult",
+   "family": "insult-4"
+  },
+  {
+   "query": "hey there meero what a stupid bot you are",
+   "expected_intent": "insult",
+   "family": "insult-5"
+  },
+  {
+   "query": "well then you are utterly clueless",
+   "expected_intent": "insult",
+   "family": "insult-0"
+  },
+  {
+   "query": "well then you useless bot",
+   "expected_intent": "insult",
+   "family": "insult-1"
+  },
+  {
+   "query": "well then you're acting really dumb",
+   "expected_intent": "insult",
+   "family": "insult-2"
+  },
+  {
+   "query": "well then you're a terrible assistant",
+   "expected_intent": "insult",
+   "family": "insult-3"
+  },
+  {
+   "query": "well then you are quite foolish",
+   "expected_intent": "insult",
+   "family": "insult-4"
+  },
+  {
+   "query": "well then what a stupid bot you are",
+   "expected_intent": "insult",
+   "family": "insult-5"
+  },
+  {
+   "query": "okay my friend you are utterly clueless",
+   "expected_intent": "insult",
+   "family": "insult-0"
+  },
+  {
+   "query": "okay my friend you useless bot",
+   "expected_intent": "insult",
+   "family": "insult-1"
+  },
+  {
+   "query": "okay my friend you're acting really dumb",
+   "expected_intent": "insult",
+   "family": "insult-2"
+  },
+  {
+   "query": "okay my friend you're a terrible assistant",
+   "expected_intent": "insult",
+   "family": "insult-3"
+  },
+  {
+   "query": "okay my friend you are quite foolish",
+   "expected_intent": "insult",
+   "family": "insult-4"
+  },
+  {
+   "query": "okay my friend what a stupid bot you are",
+   "expected_intent": "insult",
+   "family": "insult-5"
+  },
+  {
+   "query": "hey miro you are utterly clueless",
+   "expected_intent": "insult",
+   "family": "insult-0"
+  },
+  {
+   "query": "what task are you on",
+   "expected_intent": "activity",
+   "family": "activity-1"
+  },
+  {
+   "query": "what are you working on now",
+   "expected_intent": "activity",
+   "family": "activity-2"
+  },
+  {
+   "query": "are you doing anything currently",
+   "expected_intent": "activity",
+   "family": "activity-3"
+  },
+  {
+   "query": "what are you occupied with",
+   "expected_intent": "activity",
+   "family": "activity-4"
+  },
+  {
+   "query": "what's keeping you busy",
+   "expected_intent": "activity",
+   "family": "activity-5"
+  },
+  {
+   "query": "hey there meero what are you busy doing",
+   "expected_intent": "activity",
+   "family": "activity-0"
+  },
+  {
+   "query": "hey there meero what task are you on",
+   "expected_intent": "activity",
+   "family": "activity-1"
+  },
+  {
+   "query": "hey there meero what are you working on now",
+   "expected_intent": "activity",
+   "family": "activity-2"
+  },
+  {
+   "query": "hey there meero are you doing anything currently",
+   "expected_intent": "activity",
+   "family": "activity-3"
+  },
+  {
+   "query": "hey there meero what are you occupied with",
+   "expected_intent": "activity",
+   "family": "activity-4"
+  },
+  {
+   "query": "hey there meero what's keeping you busy",
+   "expected_intent": "activity",
+   "family": "activity-5"
+  },
+  {
+   "query": "well then what are you busy doing",
+   "expected_intent": "activity",
+   "family": "activity-0"
+  },
+  {
+   "query": "well then what task are you on",
+   "expected_intent": "activity",
+   "family": "activity-1"
+  },
+  {
+   "query": "well then what are you working on now",
+   "expected_intent": "activity",
+   "family": "activity-2"
+  },
+  {
+   "query": "well then are you doing anything currently",
+   "expected_intent": "activity",
+   "family": "activity-3"
+  },
+  {
+   "query": "well then what are you occupied with",
+   "expected_intent": "activity",
+   "family": "activity-4"
+  },
+  {
+   "query": "well then what's keeping you busy",
+   "expected_intent": "activity",
+   "family": "activity-5"
+  },
+  {
+   "query": "okay my friend what are you busy doing",
+   "expected_intent": "activity",
+   "family": "activity-0"
+  },
+  {
+   "query": "okay my friend what task are you on",
+   "expected_intent": "activity",
+   "family": "activity-1"
+  },
+  {
+   "query": "okay my friend what are you working on now",
+   "expected_intent": "activity",
+   "family": "activity-2"
+  },
+  {
+   "query": "okay my friend are you doing anything currently",
+   "expected_intent": "activity",
+   "family": "activity-3"
+  },
+  {
+   "query": "okay my friend what are you occupied with",
+   "expected_intent": "activity",
+   "family": "activity-4"
+  },
+  {
+   "query": "okay my friend what's keeping you busy",
+   "expected_intent": "activity",
+   "family": "activity-5"
+  },
+  {
+   "query": "hey miro what are you busy doing",
+   "expected_intent": "activity",
+   "family": "activity-0"
+  },
+  {
+   "query": "hey miro what task are you on",
+   "expected_intent": "activity",
+   "family": "activity-1"
+  },
+  {
+   "query": "oh that's brilliant",
+   "expected_intent": "exclaim",
+   "family": "exclaim-1"
+  },
+  {
+   "query": "absolutely fantastic",
+   "expected_intent": "exclaim",
+   "family": "exclaim-2"
+  },
+  {
+   "query": "how wonderful is that",
+   "expected_intent": "exclaim",
+   "family": "exclaim-3"
+  },
+  {
+   "query": "cool awesome stuff",
+   "expected_intent": "exclaim",
+   "family": "exclaim-4"
+  },
+  {
+   "query": "wow that is impressive",
+   "expected_intent": "exclaim",
+   "family": "exclaim-5"
+  },
+  {
+   "query": "hey there meero oh wow amazing",
+   "expected_intent": "exclaim",
+   "family": "exclaim-0"
+  },
+  {
+   "query": "hey there meero oh that's brilliant",
+   "expected_intent": "exclaim",
+   "family": "exclaim-1"
+  },
+  {
+   "query": "hey there meero absolutely fantastic",
+   "expected_intent": "exclaim",
+   "family": "exclaim-2"
+  },
+  {
+   "query": "hey there meero how wonderful is that",
+   "expected_intent": "exclaim",
+   "family": "exclaim-3"
+  },
+  {
+   "query": "hey there meero cool awesome stuff",
+   "expected_intent": "exclaim",
+   "family": "exclaim-4"
+  },
+  {
+   "query": "hey there meero wow that is impressive",
+   "expected_intent": "exclaim",
+   "family": "exclaim-5"
+  },
+  {
+   "query": "well then oh wow amazing",
+   "expected_intent": "exclaim",
+   "family": "exclaim-0"
+  },
+  {
+   "query": "well then oh that's brilliant",
+   "expected_intent": "exclaim",
+   "family": "exclaim-1"
+  },
+  {
+   "query": "well then absolutely fantastic",
+   "expected_intent": "exclaim",
+   "family": "exclaim-2"
+  },
+  {
+   "query": "well then how wonderful is that",
+   "expected_intent": "exclaim",
+   "family": "exclaim-3"
+  },
+  {
+   "query": "well then cool awesome stuff",
+   "expected_intent": "exclaim",
+   "family": "exclaim-4"
+  },
+  {
+   "query": "well then wow that is impressive",
+   "expected_intent": "exclaim",
+   "family": "exclaim-5"
+  },
+  {
+   "query": "okay my friend oh wow amazing",
+   "expected_intent": "exclaim",
+   "family": "exclaim-0"
+  },
+  {
+   "query": "okay my friend oh that's brilliant",
+   "expected_intent": "exclaim",
+   "family": "exclaim-1"
+  },
+  {
+   "query": "okay my friend absolutely fantastic",
+   "expected_intent": "exclaim",
+   "family": "exclaim-2"
+  },
+  {
+   "query": "okay my friend how wonderful is that",
+   "expected_intent": "exclaim",
+   "family": "exclaim-3"
+  },
+  {
+   "query": "okay my friend cool awesome stuff",
+   "expected_intent": "exclaim",
+   "family": "exclaim-4"
+  },
+  {
+   "query": "okay my friend wow that is impressive",
+   "expected_intent": "exclaim",
+   "family": "exclaim-5"
+  },
+  {
+   "query": "hey miro oh wow amazing",
+   "expected_intent": "exclaim",
+   "family": "exclaim-0"
+  },
+  {
+   "query": "hey miro oh that's brilliant",
+   "expected_intent": "exclaim",
+   "family": "exclaim-1"
+  },
+  {
+   "query": "you are an excellent assistant",
+   "expected_intent": "appreciate",
+   "family": "appreciate-0"
+  },
+  {
+   "query": "you did really well",
+   "expected_intent": "appreciate",
+   "family": "appreciate-1"
+  },
+  {
+   "query": "you're such a helpful bot",
+   "expected_intent": "appreciate",
+   "family": "appreciate-2"
+  },
+  {
+   "query": "you are so clever",
+   "expected_intent": "appreciate",
+   "family": "appreciate-3"
+  },
+  {
+   "query": "you did a fantastic job",
+   "expected_intent": "appreciate",
+   "family": "appreciate-4"
+  },
+  {
+   "query": "you're the greatest helper",
+   "expected_intent": "appreciate",
+   "family": "appreciate-5"
+  },
+  {
+   "query": "hey there meero you are an excellent assistant",
+   "expected_intent": "appreciate",
+   "family": "appreciate-0"
+  },
+  {
+   "query": "hey there meero you did really well",
+   "expected_intent": "appreciate",
+   "family": "appreciate-1"
+  },
+  {
+   "query": "hey there meero you're such a helpful bot",
+   "expected_intent": "appreciate",
+   "family": "appreciate-2"
+  },
+  {
+   "query": "hey there meero you are so clever",
+   "expected_intent": "appreciate",
+   "family": "appreciate-3"
+  },
+  {
+   "query": "hey there meero you did a fantastic job",
+   "expected_intent": "appreciate",
+   "family": "appreciate-4"
+  },
+  {
+   "query": "hey there meero you're the greatest helper",
+   "expected_intent": "appreciate",
+   "family": "appreciate-5"
+  },
+  {
+   "query": "well then you are an excellent assistant",
+   "expected_intent": "appreciate",
+   "family": "appreciate-0"
+  },
+  {
+   "query": "well then you did really well",
+   "expected_intent": "appreciate",
+   "family": "appreciate-1"
+  },
+  {
+   "query": "well then you're such a helpful bot",
+   "expected_intent": "appreciate",
+   "family": "appreciate-2"
+  },
+  {
+   "query": "well then you are so clever",
+   "expected_intent": "appreciate",
+   "family": "appreciate-3"
+  },
+  {
+   "query": "well then you did a fantastic job",
+   "expected_intent": "appreciate",
+   "family": "appreciate-4"
+  },
+  {
+   "query": "well then you're the greatest helper",
+   "expected_intent": "appreciate",
+   "family": "appreciate-5"
+  },
+  {
+   "query": "okay my friend you are an excellent assistant",
+   "expected_intent": "appreciate",
+   "family": "appreciate-0"
+  },
+  {
+   "query": "okay my friend you did really well",
+   "expected_intent": "appreciate",
+   "family": "appreciate-1"
+  },
+  {
+   "query": "okay my friend you're such a helpful bot",
+   "expected_intent": "appreciate",
+   "family": "appreciate-2"
+  },
+  {
+   "query": "okay my friend you are so clever",
+   "expected_intent": "appreciate",
+   "family": "appreciate-3"
+  },
+  {
+   "query": "okay my friend you did a fantastic job",
+   "expected_intent": "appreciate",
+   "family": "appreciate-4"
+  },
+  {
+   "query": "okay my friend you're the greatest helper",
+   "expected_intent": "appreciate",
+   "family": "appreciate-5"
+  },
+  {
+   "query": "hey miro you are an excellent assistant",
+   "expected_intent": "appreciate",
+   "family": "appreciate-0"
+  },
+  {
+   "query": "i enjoyed chatting with you",
+   "expected_intent": "nicetty",
+   "family": "nicetty-0"
+  },
+  {
+   "query": "it was lovely speaking to you",
+   "expected_intent": "nicetty",
+   "family": "nicetty-1"
+  },
+  {
+   "query": "what a nice chat we had",
+   "expected_intent": "nicetty",
+   "family": "nicetty-2"
+  },
+  {
+   "query": "it was a pleasure to talk",
+   "expected_intent": "nicetty",
+   "family": "nicetty-3"
+  },
+  {
+   "query": "really enjoyed our conversation",
+   "expected_intent": "nicetty",
+   "family": "nicetty-4"
+  },
+  {
+   "query": "lovely meeting you today",
+   "expected_intent": "nicetty",
+   "family": "nicetty-5"
+  },
+  {
+   "query": "hey there meero i enjoyed chatting with you",
+   "expected_intent": "nicetty",
+   "family": "nicetty-0"
+  },
+  {
+   "query": "hey there meero it was lovely speaking to you",
+   "expected_intent": "nicetty",
+   "family": "nicetty-1"
+  },
+  {
+   "query": "hey there meero what a nice chat we had",
+   "expected_intent": "nicetty",
+   "family": "nicetty-2"
+  },
+  {
+   "query": "hey there meero it was a pleasure to talk",
+   "expected_intent": "nicetty",
+   "family": "nicetty-3"
+  },
+  {
+   "query": "hey there meero really enjoyed our conversation",
+   "expected_intent": "nicetty",
+   "family": "nicetty-4"
+  },
+  {
+   "query": "hey there meero lovely meeting you today",
+   "expected_intent": "nicetty",
+   "family": "nicetty-5"
+  },
+  {
+   "query": "well then i enjoyed chatting with you",
+   "expected_intent": "nicetty",
+   "family": "nicetty-0"
+  },
+  {
+   "query": "well then it was lovely speaking to you",
+   "expected_intent": "nicetty",
+   "family": "nicetty-1"
+  },
+  {
+   "query": "well then what a nice chat we had",
+   "expected_intent": "nicetty",
+   "family": "nicetty-2"
+  },
+  {
+   "query": "well then it was a pleasure to talk",
+   "expected_intent": "nicetty",
+   "family": "nicetty-3"
+  },
+  {
+   "query": "well then really enjoyed our conversation",
+   "expected_intent": "nicetty",
+   "family": "nicetty-4"
+  },
+  {
+   "query": "well then lovely meeting you today",
+   "expected_intent": "nicetty",
+   "family": "nicetty-5"
+  },
+  {
+   "query": "okay my friend i enjoyed chatting with you",
+   "expected_intent": "nicetty",
+   "family": "nicetty-0"
+  },
+  {
+   "query": "okay my friend it was lovely speaking to you",
+   "expected_intent": "nicetty",
+   "family": "nicetty-1"
+  },
+  {
+   "query": "okay my friend what a nice chat we had",
+   "expected_intent": "nicetty",
+   "family": "nicetty-2"
+  },
+  {
+   "query": "okay my friend it was a pleasure to talk",
+   "expected_intent": "nicetty",
+   "family": "nicetty-3"
+  },
+  {
+   "query": "okay my friend really enjoyed our conversation",
+   "expected_intent": "nicetty",
+   "family": "nicetty-4"
+  },
+  {
+   "query": "okay my friend lovely meeting you today",
+   "expected_intent": "nicetty",
+   "family": "nicetty-5"
+  },
+  {
+   "query": "hey miro i enjoyed chatting with you",
+   "expected_intent": "nicetty",
+   "family": "nicetty-0"
+  },
+  {
+   "query": "no i would rather not",
+   "expected_intent": "no",
+   "family": "no-0"
+  },
+  {
+   "query": "nope no way",
+   "expected_intent": "no",
+   "family": "no-1"
+  },
+  {
+   "query": "absolutely not thanks",
+   "expected_intent": "no",
+   "family": "no-2"
+  },
+  {
+   "query": "no i will pass",
+   "expected_intent": "no",
+   "family": "no-4"
+  },
+  {
+   "query": "my answer is negative",
+   "expected_intent": "no",
+   "family": "no-5"
+  },
+  {
+   "query": "hey there meero no i would rather not",
+   "expected_intent": "no",
+   "family": "no-0"
+  },
+  {
+   "query": "hey there meero nope no way",
+   "expected_intent": "no",
+   "family": "no-1"
+  },
+  {
+   "query": "hey there meero absolutely not thanks",
+   "expected_intent": "no",
+   "family": "no-2"
+  },
+  {
+   "query": "hey there meero no please don't",
+   "expected_intent": "no",
+   "family": "no-3"
+  },
+  {
+   "query": "hey there meero no i will pass",
+   "expected_intent": "no",
+   "family": "no-4"
+  },
+  {
+   "query": "hey there meero my answer is negative",
+   "expected_intent": "no",
+   "family": "no-5"
+  },
+  {
+   "query": "well then no i would rather not",
+   "expected_intent": "no",
+   "family": "no-0"
+  },
+  {
+   "query": "well then nope no way",
+   "expected_intent": "no",
+   "family": "no-1"
+  },
+  {
+   "query": "well then absolutely not thanks",
+   "expected_intent": "no",
+   "family": "no-2"
+  },
+  {
+   "query": "well then no please don't",
+   "expected_intent": "no",
+   "family": "no-3"
+  },
+  {
+   "query": "well then no i will pass",
+   "expected_intent": "no",
+   "family": "no-4"
+  },
+  {
+   "query": "well then my answer is negative",
+   "expected_intent": "no",
+   "family": "no-5"
+  },
+  {
+   "query": "okay my friend no i would rather not",
+   "expected_intent": "no",
+   "family": "no-0"
+  },
+  {
+   "query": "okay my friend nope no way",
+   "expected_intent": "no",
+   "family": "no-1"
+  },
+  {
+   "query": "okay my friend absolutely not thanks",
+   "expected_intent": "no",
+   "family": "no-2"
+  },
+  {
+   "query": "okay my friend no please don't",
+   "expected_intent": "no",
+   "family": "no-3"
+  },
+  {
+   "query": "okay my friend no i will pass",
+   "expected_intent": "no",
+   "family": "no-4"
+  },
+  {
+   "query": "okay my friend my answer is negative",
+   "expected_intent": "no",
+   "family": "no-5"
+  },
+  {
+   "query": "hey miro no i would rather not",
+   "expected_intent": "no",
+   "family": "no-0"
+  },
+  {
+   "query": "hey miro nope no way",
+   "expected_intent": "no",
+   "family": "no-1"
+  },
+  {
+   "query": "i am doing quite fine",
+   "expected_intent": "greetreply",
+   "family": "greetreply-0"
+  },
+  {
+   "query": "i feel pretty good today",
+   "expected_intent": "greetreply",
+   "family": "greetreply-1"
+  },
+  {
+   "query": "i have been doing alright",
+   "expected_intent": "greetreply",
+   "family": "greetreply-2"
+  },
+  {
+   "query": "i'm well today thanks",
+   "expected_intent": "greetreply",
+   "family": "greetreply-4"
+  },
+  {
+   "query": "i am doing wonderfully",
+   "expected_intent": "greetreply",
+   "family": "greetreply-5"
+  },
+  {
+   "query": "hey there meero i am doing quite fine",
+   "expected_intent": "greetreply",
+   "family": "greetreply-0"
+  },
+  {
+   "query": "hey there meero i feel pretty good today",
+   "expected_intent": "greetreply",
+   "family": "greetreply-1"
+  },
+  {
+   "query": "hey there meero i have been doing alright",
+   "expected_intent": "greetreply",
+   "family": "greetreply-2"
+  },
+  {
+   "query": "hey there meero things are good with me",
+   "expected_intent": "greetreply",
+   "family": "greetreply-3"
+  },
+  {
+   "query": "hey there meero i'm well today thanks",
+   "expected_intent": "greetreply",
+   "family": "greetreply-4"
+  },
+  {
+   "query": "hey there meero i am doing wonderfully",
+   "expected_intent": "greetreply",
+   "family": "greetreply-5"
+  },
+  {
+   "query": "well then i am doing quite fine",
+   "expected_intent": "greetreply",
+   "family": "greetreply-0"
+  },
+  {
+   "query": "well then i feel pretty good today",
+   "expected_intent": "greetreply",
+   "family": "greetreply-1"
+  },
+  {
+   "query": "well then i have been doing alright",
+   "expected_intent": "greetreply",
+   "family": "greetreply-2"
+  },
+  {
+   "query": "well then things are good with me",
+   "expected_intent": "greetreply",
+   "family": "greetreply-3"
+  },
+  {
+   "query": "well then i'm well today thanks",
+   "expected_intent": "greetreply",
+   "family": "greetreply-4"
+  },
+  {
+   "query": "well then i am doing wonderfully",
+   "expected_intent": "greetreply",
+   "family": "greetreply-5"
+  },
+  {
+   "query": "okay my friend i am doing quite fine",
+   "expected_intent": "greetreply",
+   "family": "greetreply-0"
+  },
+  {
+   "query": "okay my friend i feel pretty good today",
+   "expected_intent": "greetreply",
+   "family": "greetreply-1"
+  },
+  {
+   "query": "okay my friend i have been doing alright",
+   "expected_intent": "greetreply",
+   "family": "greetreply-2"
+  },
+  {
+   "query": "okay my friend things are good with me",
+   "expected_intent": "greetreply",
+   "family": "greetreply-3"
+  },
+  {
+   "query": "okay my friend i'm well today thanks",
+   "expected_intent": "greetreply",
+   "family": "greetreply-4"
+  },
+  {
+   "query": "okay my friend i am doing wonderfully",
+   "expected_intent": "greetreply",
+   "family": "greetreply-5"
+  },
+  {
+   "query": "hey miro i am doing quite fine",
+   "expected_intent": "greetreply",
+   "family": "greetreply-0"
+  },
+  {
+   "query": "hey miro i feel pretty good today",
+   "expected_intent": "greetreply",
+   "family": "greetreply-1"
+  },
+  {
+   "query": "how many years have you been around",
+   "expected_intent": "age",
+   "family": "age-0"
+  },
+  {
+   "query": "what is your current age",
+   "expected_intent": "age",
+   "family": "age-1"
+  },
+  {
+   "query": "when is your birthday",
+   "expected_intent": "age",
+   "family": "age-2"
+  },
+  {
+   "query": "tell us how old you are",
+   "expected_intent": "age",
+   "family": "age-4"
+  },
+  {
+   "query": "when were you born",
+   "expected_intent": "age",
+   "family": "age-5"
+  },
+  {
+   "query": "hey there meero how many years have you been around",
+   "expected_intent": "age",
+   "family": "age-0"
+  },
+  {
+   "query": "hey there meero what is your current age",
+   "expected_intent": "age",
+   "family": "age-1"
+  },
+  {
+   "query": "hey there meero when is your birthday",
+   "expected_intent": "age",
+   "family": "age-2"
+  },
+  {
+   "query": "hey there meero how old are you today",
+   "expected_intent": "age",
+   "family": "age-3"
+  },
+  {
+   "query": "hey there meero tell us how old you are",
+   "expected_intent": "age",
+   "family": "age-4"
+  },
+  {
+   "query": "hey there meero when were you born",
+   "expected_intent": "age",
+   "family": "age-5"
+  },
+  {
+   "query": "well then how many years have you been around",
+   "expected_intent": "age",
+   "family": "age-0"
+  },
+  {
+   "query": "well then what is your current age",
+   "expected_intent": "age",
+   "family": "age-1"
+  },
+  {
+   "query": "well then when is your birthday",
+   "expected_intent": "age",
+   "family": "age-2"
+  },
+  {
+   "query": "well then how old are you today",
+   "expected_intent": "age",
+   "family": "age-3"
+  },
+  {
+   "query": "well then tell us how old you are",
+   "expected_intent": "age",
+   "family": "age-4"
+  },
+  {
+   "query": "well then when were you born",
+   "expected_intent": "age",
+   "family": "age-5"
+  },
+  {
+   "query": "okay my friend how many years have you been around",
+   "expected_intent": "age",
+   "family": "age-0"
+  },
+  {
+   "query": "okay my friend what is your current age",
+   "expected_intent": "age",
+   "family": "age-1"
+  },
+  {
+   "query": "okay my friend when is your birthday",
+   "expected_intent": "age",
+   "family": "age-2"
+  },
+  {
+   "query": "okay my friend how old are you today",
+   "expected_intent": "age",
+   "family": "age-3"
+  },
+  {
+   "query": "okay my friend tell us how old you are",
+   "expected_intent": "age",
+   "family": "age-4"
+  },
+  {
+   "query": "okay my friend when were you born",
+   "expected_intent": "age",
+   "family": "age-5"
+  },
+  {
+   "query": "hey miro how many years have you been around",
+   "expected_intent": "age",
+   "family": "age-0"
+  },
+  {
+   "query": "hey miro what is your current age",
+   "expected_intent": "age",
+   "family": "age-1"
+  },
+  {
+   "query": "what sort of help do you offer",
+   "expected_intent": "capabilities",
+   "family": "capabilities-0"
+  },
+  {
+   "query": "what tasks can you handle",
+   "expected_intent": "capabilities",
+   "family": "capabilities-1"
+  },
+  {
+   "query": "show your supported commands",
+   "expected_intent": "capabilities",
+   "family": "capabilities-2"
+  },
+  {
+   "query": "what could i ask you to do",
+   "expected_intent": "capabilities",
+   "family": "capabilities-3"
+  },
+  {
+   "query": "list your assistant features",
+   "expected_intent": "capabilities",
+   "family": "capabilities-4"
+  },
+  {
+   "query": "what can you help us with",
+   "expected_intent": "capabilities",
+   "family": "capabilities-5"
+  },
+  {
+   "query": "hey there meero what sort of help do you offer",
+   "expected_intent": "capabilities",
+   "family": "capabilities-0"
+  },
+  {
+   "query": "hey there meero what tasks can you handle",
+   "expected_intent": "capabilities",
+   "family": "capabilities-1"
+  },
+  {
+   "query": "hey there meero show your supported commands",
+   "expected_intent": "capabilities",
+   "family": "capabilities-2"
+  },
+  {
+   "query": "hey there meero what could i ask you to do",
+   "expected_intent": "capabilities",
+   "family": "capabilities-3"
+  },
+  {
+   "query": "hey there meero list your assistant features",
+   "expected_intent": "capabilities",
+   "family": "capabilities-4"
+  },
+  {
+   "query": "hey there meero what can you help us with",
+   "expected_intent": "capabilities",
+   "family": "capabilities-5"
+  },
+  {
+   "query": "well then what sort of help do you offer",
+   "expected_intent": "capabilities",
+   "family": "capabilities-0"
+  },
+  {
+   "query": "well then what tasks can you handle",
+   "expected_intent": "capabilities",
+   "family": "capabilities-1"
+  },
+  {
+   "query": "well then show your supported commands",
+   "expected_intent": "capabilities",
+   "family": "capabilities-2"
+  },
+  {
+   "query": "well then what could i ask you to do",
+   "expected_intent": "capabilities",
+   "family": "capabilities-3"
+  },
+  {
+   "query": "well then list your assistant features",
+   "expected_intent": "capabilities",
+   "family": "capabilities-4"
+  },
+  {
+   "query": "well then what can you help us with",
+   "expected_intent": "capabilities",
+   "family": "capabilities-5"
+  },
+  {
+   "query": "okay my friend what sort of help do you offer",
+   "expected_intent": "capabilities",
+   "family": "capabilities-0"
+  },
+  {
+   "query": "okay my friend what tasks can you handle",
+   "expected_intent": "capabilities",
+   "family": "capabilities-1"
+  },
+  {
+   "query": "okay my friend show your supported commands",
+   "expected_intent": "capabilities",
+   "family": "capabilities-2"
+  },
+  {
+   "query": "okay my friend what could i ask you to do",
+   "expected_intent": "capabilities",
+   "family": "capabilities-3"
+  },
+  {
+   "query": "okay my friend list your assistant features",
+   "expected_intent": "capabilities",
+   "family": "capabilities-4"
+  },
+  {
+   "query": "okay my friend what can you help us with",
+   "expected_intent": "capabilities",
+   "family": "capabilities-5"
+  },
+  {
+   "query": "hey miro what sort of help do you offer",
+   "expected_intent": "capabilities",
+   "family": "capabilities-0"
+  },
+  {
+   "query": "tell me about electric motors",
+   "expected_intent": "__ood__",
+   "family": "electric motors"
+  },
+  {
+   "query": "what is interesting about electric motors",
+   "expected_intent": "__ood__",
+   "family": "electric motors"
+  },
+  {
+   "query": "how can i learn about electric motors",
+   "expected_intent": "__ood__",
+   "family": "electric motors"
+  },
+  {
+   "query": "i need help understanding electric motors",
+   "expected_intent": "__ood__",
+   "family": "electric motors"
+  },
+  {
+   "query": "who has written books on electric motors",
+   "expected_intent": "__ood__",
+   "family": "electric motors"
+  },
+  {
+   "query": "what are some key dates in the history of electric motors research",
+   "expected_intent": "__ood__",
+   "family": "electric motors"
+  },
+  {
+   "query": "tell me about mountain weather",
+   "expected_intent": "__ood__",
+   "family": "mountain weather"
+  },
+  {
+   "query": "what is interesting about mountain weather",
+   "expected_intent": "__ood__",
+   "family": "mountain weather"
+  },
+  {
+   "query": "how can i learn about mountain weather",
+   "expected_intent": "__ood__",
+   "family": "mountain weather"
+  },
+  {
+   "query": "i need help understanding mountain weather",
+   "expected_intent": "__ood__",
+   "family": "mountain weather"
+  },
+  {
+   "query": "who has written books on mountain weather",
+   "expected_intent": "__ood__",
+   "family": "mountain weather"
+  },
+  {
+   "query": "what are some key dates in the history of mountain weather research",
+   "expected_intent": "__ood__",
+   "family": "mountain weather"
+  },
+  {
+   "query": "tell me about landlord insurance",
+   "expected_intent": "__ood__",
+   "family": "landlord insurance"
+  },
+  {
+   "query": "what is interesting about landlord insurance",
+   "expected_intent": "__ood__",
+   "family": "landlord insurance"
+  },
+  {
+   "query": "how can i learn about landlord insurance",
+   "expected_intent": "__ood__",
+   "family": "landlord insurance"
+  },
+  {
+   "query": "i need help understanding landlord insurance",
+   "expected_intent": "__ood__",
+   "family": "landlord insurance"
+  },
+  {
+   "query": "who has written books on landlord insurance",
+   "expected_intent": "__ood__",
+   "family": "landlord insurance"
+  },
+  {
+   "query": "what are some key dates in the history of landlord insurance research",
+   "expected_intent": "__ood__",
+   "family": "landlord insurance"
+  },
+  {
+   "query": "tell me about night trains",
+   "expected_intent": "__ood__",
+   "family": "night trains"
+  },
+  {
+   "query": "what is interesting about night trains",
+   "expected_intent": "__ood__",
+   "family": "night trains"
+  },
+  {
+   "query": "how can i learn about night trains",
+   "expected_intent": "__ood__",
+   "family": "night trains"
+  },
+  {
+   "query": "i need help understanding night trains",
+   "expected_intent": "__ood__",
+   "family": "night trains"
+  },
+  {
+   "query": "who has written books on night trains",
+   "expected_intent": "__ood__",
+   "family": "night trains"
+  },
+  {
+   "query": "what are some key dates in the history of night trains research",
+   "expected_intent": "__ood__",
+   "family": "night trains"
+  },
+  {
+   "query": "tell me about growing carrots",
+   "expected_intent": "__ood__",
+   "family": "growing carrots"
+  },
+  {
+   "query": "what is interesting about growing carrots",
+   "expected_intent": "__ood__",
+   "family": "growing carrots"
+  },
+  {
+   "query": "how can i learn about growing carrots",
+   "expected_intent": "__ood__",
+   "family": "growing carrots"
+  },
+  {
+   "query": "i need help understanding growing carrots",
+   "expected_intent": "__ood__",
+   "family": "growing carrots"
+  },
+  {
+   "query": "who has written books on growing carrots",
+   "expected_intent": "__ood__",
+   "family": "growing carrots"
+  },
+  {
+   "query": "what are some key dates in the history of growing carrots research",
+   "expected_intent": "__ood__",
+   "family": "growing carrots"
+  },
+  {
+   "query": "tell me about business accounting",
+   "expected_intent": "__ood__",
+   "family": "business accounting"
+  },
+  {
+   "query": "what is interesting about business accounting",
+   "expected_intent": "__ood__",
+   "family": "business accounting"
+  },
+  {
+   "query": "how can i learn about business accounting",
+   "expected_intent": "__ood__",
+   "family": "business accounting"
+  },
+  {
+   "query": "i need help understanding business accounting",
+   "expected_intent": "__ood__",
+   "family": "business accounting"
+  },
+  {
+   "query": "who has written books on business accounting",
+   "expected_intent": "__ood__",
+   "family": "business accounting"
+  },
+  {
+   "query": "what are some key dates in the history of business accounting research",
+   "expected_intent": "__ood__",
+   "family": "business accounting"
+  },
+  {
+   "query": "tell me about river erosion",
+   "expected_intent": "__ood__",
+   "family": "river erosion"
+  },
+  {
+   "query": "what is interesting about river erosion",
+   "expected_intent": "__ood__",
+   "family": "river erosion"
+  },
+  {
+   "query": "how can i learn about river erosion",
+   "expected_intent": "__ood__",
+   "family": "river erosion"
+  },
+  {
+   "query": "i need help understanding river erosion",
+   "expected_intent": "__ood__",
+   "family": "river erosion"
+  },
+  {
+   "query": "who has written books on river erosion",
+   "expected_intent": "__ood__",
+   "family": "river erosion"
+  },
+  {
+   "query": "what are some key dates in the history of river erosion research",
+   "expected_intent": "__ood__",
+   "family": "river erosion"
+  },
+  {
+   "query": "tell me about film editing",
+   "expected_intent": "__ood__",
+   "family": "film editing"
+  },
+  {
+   "query": "what is interesting about film editing",
+   "expected_intent": "__ood__",
+   "family": "film editing"
+  },
+  {
+   "query": "how can i learn about film editing",
+   "expected_intent": "__ood__",
+   "family": "film editing"
+  },
+  {
+   "query": "i need help understanding film editing",
+   "expected_intent": "__ood__",
+   "family": "film editing"
+  },
+  {
+   "query": "who has written books on film editing",
+   "expected_intent": "__ood__",
+   "family": "film editing"
+  },
+  {
+   "query": "what are some key dates in the history of film editing research",
+   "expected_intent": "__ood__",
+   "family": "film editing"
+  },
+  {
+   "query": "tell me about chess openings",
+   "expected_intent": "__ood__",
+   "family": "chess openings"
+  },
+  {
+   "query": "what is interesting about chess openings",
+   "expected_intent": "__ood__",
+   "family": "chess openings"
+  },
+  {
+   "query": "how can i learn about chess openings",
+   "expected_intent": "__ood__",
+   "family": "chess openings"
+  },
+  {
+   "query": "i need help understanding chess openings",
+   "expected_intent": "__ood__",
+   "family": "chess openings"
+  },
+  {
+   "query": "who has written books on chess openings",
+   "expected_intent": "__ood__",
+   "family": "chess openings"
+  },
+  {
+   "query": "what are some key dates in the history of chess openings research",
+   "expected_intent": "__ood__",
+   "family": "chess openings"
+  },
+  {
+   "query": "tell me about local elections",
+   "expected_intent": "__ood__",
+   "family": "local elections"
+  },
+  {
+   "query": "what is interesting about local elections",
+   "expected_intent": "__ood__",
+   "family": "local elections"
+  },
+  {
+   "query": "how can i learn about local elections",
+   "expected_intent": "__ood__",
+   "family": "local elections"
+  },
+  {
+   "query": "i need help understanding local elections",
+   "expected_intent": "__ood__",
+   "family": "local elections"
+  },
+  {
+   "query": "who has written books on local elections",
+   "expected_intent": "__ood__",
+   "family": "local elections"
+  },
+  {
+   "query": "what are some key dates in the history of local elections research",
+   "expected_intent": "__ood__",
+   "family": "local elections"
+  },
+  {
+   "query": "tell me about visa applications",
+   "expected_intent": "__ood__",
+   "family": "visa applications"
+  },
+  {
+   "query": "what is interesting about visa applications",
+   "expected_intent": "__ood__",
+   "family": "visa applications"
+  },
+  {
+   "query": "how can i learn about visa applications",
+   "expected_intent": "__ood__",
+   "family": "visa applications"
+  },
+  {
+   "query": "i need help understanding visa applications",
+   "expected_intent": "__ood__",
+   "family": "visa applications"
+  },
+  {
+   "query": "who has written books on visa applications",
+   "expected_intent": "__ood__",
+   "family": "visa applications"
+  },
+  {
+   "query": "what are some key dates in the history of visa applications research",
+   "expected_intent": "__ood__",
+   "family": "visa applications"
+  },
+  {
+   "query": "tell me about baking sourdough",
+   "expected_intent": "__ood__",
+   "family": "baking sourdough"
+  },
+  {
+   "query": "what is interesting about baking sourdough",
+   "expected_intent": "__ood__",
+   "family": "baking sourdough"
+  },
+  {
+   "query": "how can i learn about baking sourdough",
+   "expected_intent": "__ood__",
+   "family": "baking sourdough"
+  },
+  {
+   "query": "i need help understanding baking sourdough",
+   "expected_intent": "__ood__",
+   "family": "baking sourdough"
+  },
+  {
+   "query": "who has written books on baking sourdough",
+   "expected_intent": "__ood__",
+   "family": "baking sourdough"
+  },
+  {
+   "query": "what are some key dates in the history of baking sourdough research",
+   "expected_intent": "__ood__",
+   "family": "baking sourdough"
+  },
+  {
+   "query": "tell me about television screens",
+   "expected_intent": "__ood__",
+   "family": "television screens"
+  },
+  {
+   "query": "what is interesting about television screens",
+   "expected_intent": "__ood__",
+   "family": "television screens"
+  },
+  {
+   "query": "how can i learn about television screens",
+   "expected_intent": "__ood__",
+   "family": "television screens"
+  },
+  {
+   "query": "i need help understanding television screens",
+   "expected_intent": "__ood__",
+   "family": "television screens"
+  },
+  {
+   "query": "who has written books on television screens",
+   "expected_intent": "__ood__",
+   "family": "television screens"
+  },
+  {
+   "query": "what are some key dates in the history of television screens research",
+   "expected_intent": "__ood__",
+   "family": "television screens"
+  },
+  {
+   "query": "tell me about fluorescent lamps",
+   "expected_intent": "__ood__",
+   "family": "fluorescent lamps"
+  },
+  {
+   "query": "what is interesting about fluorescent lamps",
+   "expected_intent": "__ood__",
+   "family": "fluorescent lamps"
+  },
+  {
+   "query": "how can i learn about fluorescent lamps",
+   "expected_intent": "__ood__",
+   "family": "fluorescent lamps"
+  },
+  {
+   "query": "i need help understanding fluorescent lamps",
+   "expected_intent": "__ood__",
+   "family": "fluorescent lamps"
+  },
+  {
+   "query": "who has written books on fluorescent lamps",
+   "expected_intent": "__ood__",
+   "family": "fluorescent lamps"
+  },
+  {
+   "query": "what are some key dates in the history of fluorescent lamps research",
+   "expected_intent": "__ood__",
+   "family": "fluorescent lamps"
+  },
+  {
+   "query": "tell me about traffic lights",
+   "expected_intent": "__ood__",
+   "family": "traffic lights"
+  },
+  {
+   "query": "what is interesting about traffic lights",
+   "expected_intent": "__ood__",
+   "family": "traffic lights"
+  },
+  {
+   "query": "how can i learn about traffic lights",
+   "expected_intent": "__ood__",
+   "family": "traffic lights"
+  },
+  {
+   "query": "i need help understanding traffic lights",
+   "expected_intent": "__ood__",
+   "family": "traffic lights"
+  },
+  {
+   "query": "who has written books on traffic lights",
+   "expected_intent": "__ood__",
+   "family": "traffic lights"
+  },
+  {
+   "query": "what are some key dates in the history of traffic lights research",
+   "expected_intent": "__ood__",
+   "family": "traffic lights"
+  },
+  {
+   "query": "tell me about ancient poetry",
+   "expected_intent": "__ood__",
+   "family": "ancient poetry"
+  },
+  {
+   "query": "what is interesting about ancient poetry",
+   "expected_intent": "__ood__",
+   "family": "ancient poetry"
+  },
+  {
+   "query": "how can i learn about ancient poetry",
+   "expected_intent": "__ood__",
+   "family": "ancient poetry"
+  },
+  {
+   "query": "i need help understanding ancient poetry",
+   "expected_intent": "__ood__",
+   "family": "ancient poetry"
+  },
+  {
+   "query": "who has written books on ancient poetry",
+   "expected_intent": "__ood__",
+   "family": "ancient poetry"
+  },
+  {
+   "query": "what are some key dates in the history of ancient poetry research",
+   "expected_intent": "__ood__",
+   "family": "ancient poetry"
+  },
+  {
+   "query": "tell me about bike maintenance",
+   "expected_intent": "__ood__",
+   "family": "bike maintenance"
+  },
+  {
+   "query": "what is interesting about bike maintenance",
+   "expected_intent": "__ood__",
+   "family": "bike maintenance"
+  },
+  {
+   "query": "how can i learn about bike maintenance",
+   "expected_intent": "__ood__",
+   "family": "bike maintenance"
+  },
+  {
+   "query": "i need help understanding bike maintenance",
+   "expected_intent": "__ood__",
+   "family": "bike maintenance"
+  },
+  {
+   "query": "who has written books on bike maintenance",
+   "expected_intent": "__ood__",
+   "family": "bike maintenance"
+  },
+  {
+   "query": "what are some key dates in the history of bike maintenance research",
+   "expected_intent": "__ood__",
+   "family": "bike maintenance"
+  },
+  {
+   "query": "tell me about cell division",
+   "expected_intent": "__ood__",
+   "family": "cell division"
+  },
+  {
+   "query": "what is interesting about cell division",
+   "expected_intent": "__ood__",
+   "family": "cell division"
+  },
+  {
+   "query": "how can i learn about cell division",
+   "expected_intent": "__ood__",
+   "family": "cell division"
+  },
+  {
+   "query": "i need help understanding cell division",
+   "expected_intent": "__ood__",
+   "family": "cell division"
+  },
+  {
+   "query": "who has written books on cell division",
+   "expected_intent": "__ood__",
+   "family": "cell division"
+  },
+  {
+   "query": "what are some key dates in the history of cell division research",
+   "expected_intent": "__ood__",
+   "family": "cell division"
+  },
+  {
+   "query": "tell me about tourism",
+   "expected_intent": "__ood__",
+   "family": "tourism"
+  },
+  {
+   "query": "what is interesting about tourism",
+   "expected_intent": "__ood__",
+   "family": "tourism"
+  },
+  {
+   "query": "how can i learn about tourism",
+   "expected_intent": "__ood__",
+   "family": "tourism"
+  },
+  {
+   "query": "i need help understanding tourism",
+   "expected_intent": "__ood__",
+   "family": "tourism"
+  },
+  {
+   "query": "who has written books on tourism",
+   "expected_intent": "__ood__",
+   "family": "tourism"
+  },
+  {
+   "query": "what are some key dates in the history of tourism research",
+   "expected_intent": "__ood__",
+   "family": "tourism"
+  },
+  {
+   "query": "tell me about aviation",
+   "expected_intent": "__ood__",
+   "family": "aviation"
+  },
+  {
+   "query": "what is interesting about aviation",
+   "expected_intent": "__ood__",
+   "family": "aviation"
+  },
+  {
+   "query": "how can i learn about aviation",
+   "expected_intent": "__ood__",
+   "family": "aviation"
+  },
+  {
+   "query": "i need help understanding aviation",
+   "expected_intent": "__ood__",
+   "family": "aviation"
+  },
+  {
+   "query": "who has written books on aviation",
+   "expected_intent": "__ood__",
+   "family": "aviation"
+  },
+  {
+   "query": "what are some key dates in the history of aviation research",
+   "expected_intent": "__ood__",
+   "family": "aviation"
+  },
+  {
+   "query": "tell me about rainforests",
+   "expected_intent": "__ood__",
+   "family": "rainforests"
+  },
+  {
+   "query": "what is interesting about rainforests",
+   "expected_intent": "__ood__",
+   "family": "rainforests"
+  },
+  {
+   "query": "how can i learn about rainforests",
+   "expected_intent": "__ood__",
+   "family": "rainforests"
+  },
+  {
+   "query": "i need help understanding rainforests",
+   "expected_intent": "__ood__",
+   "family": "rainforests"
+  },
+  {
+   "query": "who has written books on rainforests",
+   "expected_intent": "__ood__",
+   "family": "rainforests"
+  },
+  {
+   "query": "what are some key dates in the history of rainforests research",
+   "expected_intent": "__ood__",
+   "family": "rainforests"
+  },
+  {
+   "query": "tell me about lunar eclipses",
+   "expected_intent": "__ood__",
+   "family": "lunar eclipses"
+  },
+  {
+   "query": "what is interesting about lunar eclipses",
+   "expected_intent": "__ood__",
+   "family": "lunar eclipses"
+  },
+  {
+   "query": "how can i learn about lunar eclipses",
+   "expected_intent": "__ood__",
+   "family": "lunar eclipses"
+  },
+  {
+   "query": "i need help understanding lunar eclipses",
+   "expected_intent": "__ood__",
+   "family": "lunar eclipses"
+  },
+  {
+   "query": "who has written books on lunar eclipses",
+   "expected_intent": "__ood__",
+   "family": "lunar eclipses"
+  },
+  {
+   "query": "what are some key dates in the history of lunar eclipses research",
+   "expected_intent": "__ood__",
+   "family": "lunar eclipses"
+  },
+  {
+   "query": "tell me about beekeeping",
+   "expected_intent": "__ood__",
+   "family": "beekeeping"
+  },
+  {
+   "query": "what is interesting about beekeeping",
+   "expected_intent": "__ood__",
+   "family": "beekeeping"
+  },
+  {
+   "query": "how can i learn about beekeeping",
+   "expected_intent": "__ood__",
+   "family": "beekeeping"
+  },
+  {
+   "query": "i need help understanding beekeeping",
+   "expected_intent": "__ood__",
+   "family": "beekeeping"
+  },
+  {
+   "query": "who has written books on beekeeping",
+   "expected_intent": "__ood__",
+   "family": "beekeeping"
+  },
+  {
+   "query": "what are some key dates in the history of beekeeping research",
+   "expected_intent": "__ood__",
+   "family": "beekeeping"
+  },
+  {
+   "query": "tell me about wildlife photography",
+   "expected_intent": "__ood__",
+   "family": "wildlife photography"
+  },
+  {
+   "query": "what is interesting about wildlife photography",
+   "expected_intent": "__ood__",
+   "family": "wildlife photography"
+  },
+  {
+   "query": "how can i learn about wildlife photography",
+   "expected_intent": "__ood__",
+   "family": "wildlife photography"
+  },
+  {
+   "query": "i need help understanding wildlife photography",
+   "expected_intent": "__ood__",
+   "family": "wildlife photography"
+  },
+  {
+   "query": "who has written books on wildlife photography",
+   "expected_intent": "__ood__",
+   "family": "wildlife photography"
+  },
+  {
+   "query": "what are some key dates in the history of wildlife photography research",
+   "expected_intent": "__ood__",
+   "family": "wildlife photography"
+  },
+  {
+   "query": "tell me about table tennis",
+   "expected_intent": "__ood__",
+   "family": "table tennis"
+  },
+  {
+   "query": "what is interesting about table tennis",
+   "expected_intent": "__ood__",
+   "family": "table tennis"
+  },
+  {
+   "query": "how can i learn about table tennis",
+   "expected_intent": "__ood__",
+   "family": "table tennis"
+  },
+  {
+   "query": "i need help understanding table tennis",
+   "expected_intent": "__ood__",
+   "family": "table tennis"
+  },
+  {
+   "query": "who has written books on table tennis",
+   "expected_intent": "__ood__",
+   "family": "table tennis"
+  },
+  {
+   "query": "what are some key dates in the history of table tennis research",
+   "expected_intent": "__ood__",
+   "family": "table tennis"
+  }
+ ]
+}

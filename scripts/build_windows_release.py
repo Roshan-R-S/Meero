@@ -31,7 +31,7 @@ def main() -> int:
     parser.add_argument("--check-only", action="store_true")
     args = parser.parse_args()
 
-    report = collect_capabilities()
+    report = collect_capabilities("desktop")
     failures = strict_failures(report)
     if failures:
         print("Release capability failures: " + ", ".join(failures), file=sys.stderr)
@@ -43,7 +43,7 @@ def main() -> int:
         print("The native desktop package must be built on Windows.", file=sys.stderr)
         return 1
     if not args.skip_frontend:
-        subprocess.run(["pnpm", "run", "build"], cwd=ROOT / "frontend", check=True)
+        subprocess.run(["pnpm.cmd", "run", "build"], cwd=ROOT / "frontend", check=True)
     frontend_dist = ROOT / "frontend" / "dist"
     if not frontend_dist.is_dir():
         print("frontend/dist is missing; build it or pass no --skip-frontend.", file=sys.stderr)
@@ -61,7 +61,38 @@ def main() -> int:
         "--noconfirm",
         "--clean",
         "--onedir",
-        "--noconsole",
+        "--console",
+        "--paths",
+        str(ROOT),
+        *(
+            [
+                "--collect-all",
+                "llama_cpp",
+                "--add-binary",
+                str(Path(sys.prefix) / "Lib/site-packages/nvidia/cu13/bin/x86_64/*.dll")
+                + ";nvidia/cu13/bin/x86_64",
+            ]
+            if (Path(sys.prefix) / "Lib/site-packages/llama_cpp").exists()
+            else []
+        ),
+        "--collect-all",
+        "vosk",
+        "--collect-all",
+        "gpt4all",
+        "--collect-all",
+        "vaderSentiment",
+        "--hidden-import",
+        "ai.llm_engine",
+        "--hidden-import",
+        "backend.voice.worker_pool",
+        "--hidden-import",
+        "uvicorn.logging",
+        "--hidden-import",
+        "uvicorn.loops.asyncio",
+        "--hidden-import",
+        "uvicorn.protocols.http.h11_impl",
+        "--hidden-import",
+        "uvicorn.lifespan.on",
         "--name",
         "Meero",
         "--distpath",
@@ -77,7 +108,15 @@ def main() -> int:
         str(ROOT / "backend" / "desktop_main.py"),
     ]
     subprocess.run(command, cwd=ROOT, check=True)
-    print(args.output / "dist" / "Meero")
+    release = args.output / "dist" / "Meero"
+    # GPT4All probes libllmodel.dll before its MSVC name. Frozen ctypes
+    # raises PyInstallerImportError instead of FileNotFoundError for that probe.
+    import shutil
+
+    dll = release / "_internal/gpt4all/llmodel_DO_NOT_MODIFY/build/llmodel.dll"
+    if dll.is_file():
+        shutil.copy2(dll, dll.with_name("libllmodel.dll"))
+    print(release)
     return 0
 
 

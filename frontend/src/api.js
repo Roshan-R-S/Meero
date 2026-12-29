@@ -7,7 +7,7 @@ import { logger } from './utils/logger';
  * In client browser builds, this value is bundled into JavaScript and sent in HTTP headers.
  * This is intended strictly for local-first desktop deployments.
  */
-export const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+export const API_URL = typeof window !== 'undefined' && window.location.pathname.startsWith('/ui/') ? window.location.origin : (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000');
 export const AUTH_VALUE = import.meta.env.VITE_MEERO_API_KEY || '';
 const authHeaders = AUTH_VALUE ? { 'x-meero-api-key': AUTH_VALUE } : {};
 
@@ -190,6 +190,34 @@ export const sendCommand = async (command, options = {}) => {
   }
 };
 
+export const streamCommand = async (command, options = {}, onEvent) => {
+  const response = await fetch(`${API_URL}/command/stream`, {
+    method: 'POST',
+    headers: fetchAuthHeaders({
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    }),
+    body: JSON.stringify({
+      command,
+      mode: options.mode || 'voice',
+      command_id: options.commandId || createCommandId(),
+      session_id: options.sessionId || getSessionId(),
+      approval_token: options.approvalToken || null,
+    }),
+    credentials: 'include',
+    signal: options.signal,
+  });
+
+  if (!response.ok) {
+    notifyServerReachable(true);
+    if (response.status === 401) notifyAuthRequired(true);
+    throw await errorFromResponse(response, 'Command request failed.');
+  }
+  notifyServerReachable(true);
+
+  await parseNDJSONStream(response.body, onEvent, { inactivityMs: options.inactivityMs || 45_000 });
+};
+
 export const sendVoiceCommand = async (audio, options = {}) => {
   const form = new FormData();
   form.append('audio', audio, 'command.wav');
@@ -283,6 +311,7 @@ export const streamVoiceSynthesis = async (text, onEvent, options = {}) => {
       ...fetchAuthHeaders(authHeaders),
     },
     credentials: 'include',
+    signal: options.signal,
     body: JSON.stringify({
       text,
       audio_mode: options.audioMode || 'chunked',
@@ -394,5 +423,20 @@ export const clearMemory = async (options = {}) => {
   } catch {
     logger.error("memory_clear_failed");
     return { status: "error" };
+  }
+};
+
+export const getGovernanceSummary = async () => {
+  try {
+    const response = await apiClient.get('/governance/summary', {
+      timeout: API_TIMEOUTS.health,
+    });
+    notifyServerReachable(true);
+    return response.data;
+  } catch (error) {
+    if (error?.response?.status === 401) {
+      notifyAuthRequired(true);
+    }
+    return null;
   }
 };

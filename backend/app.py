@@ -160,11 +160,15 @@ async def lifespan(_app: FastAPI):
     reminder_srv = get_reminder_service()
     reminder_srv.start_daemon()
     await startup_rate_limiter()
-    yield
-    reminder_srv.stop_daemon()
-    _app.state.dependencies.voice_pipeline.close()
-    if hasattr(llm, "close"):
-        llm.close()
+    try:
+        yield
+    finally:
+        rate_limit_middleware.local_limiter = None
+        rate_limit_middleware.ready = False
+        reminder_srv.stop_daemon()
+        _app.state.dependencies.voice_pipeline.close()
+        if hasattr(llm, "close"):
+            llm.close()
 
 
 api_router = APIRouter()
@@ -271,15 +275,17 @@ def _load_llm_background():
         if getattr(config, "LLM_PROCESS_ISOLATION", True):
             llm = SupervisedLocalLLM(MODEL_PATH)
             llm.warm()
+            _llm_status.update(llm.runtime_device())
         else:
             llm = LLMEngine(MODEL_PATH)
-        logger.info("LLM initialized via GPT4All (Standalone).")
+            _llm_status.update(llm.runtime_device())
+        logger.info("Local LLM initialized.")
         _llm_status["ready"] = True
         _llm_status["loading"] = False
-    except Exception as e:
+    except Exception:
         logger.error("Error loading GPT4All")
         _llm_status["loading"] = False
-        _llm_status["message"] = f"Error: {e}"
+        _llm_status["message"] = "Local model initialization failed."
 
 
 def _load_tts_background():
@@ -288,13 +294,20 @@ def _load_tts_background():
         return
     if getattr(voice_pipeline, "_tts_worker", None) is not None:
         try:
+            started = time.monotonic()
+            tts._warmup_loading = True
             voice_pipeline._tts_worker.call(
                 "ping",
                 "",
-                timeout=float(getattr(config, "VOICE_TTS_TIMEOUT_SECONDS", 30)),
+                timeout=max(60.0, float(getattr(config, "VOICE_TTS_TIMEOUT_SECONDS", 30))),
             )
-        except Exception as exc:
-            logger.warning("Background TTS worker pre-warm failed: %s", exc)
+            tts._worker_ready = bool(config.VOICE_CLONE_REFERENCE_AUDIOS)
+            tts._warmup_latency_ms = round(1000 * (time.monotonic() - started))
+        except Exception:
+            tts._warmup_error = "Worker warm-up failed"
+            logger.warning("Background TTS worker pre-warm failed")
+        finally:
+            tts._warmup_loading = False
         return
     tts._warmup_loading = True
     start_t = time.perf_counter()
@@ -477,6 +490,9 @@ class SettingsPayload(BaseModel):
     local_voice_enabled: Optional[bool] = None
     browser_speech_fallback_enabled: Optional[bool] = None
     theme: Optional[str] = Field(default=None, pattern="^(meero|edith|ultron)$")
+    ai_fallback_mode: Optional[str] = Field(
+        default=None, pattern="^(full|neural_only|deterministic_only)$"
+    )
 
 
 LOCAL_HOSTS = auth_middleware.LOCAL_HOSTS
@@ -823,6 +839,125 @@ async def process_command(payload: CommandRequest, http_request: Request):
         return _response_from_outcome(failed, command_id=command_id)
     finally:
         _command_admission.release()
+
+
+@api_router.post(
+    "/command/stream",
+    dependencies=[Depends(distributed_rate_limit), Depends(require_api_key)],
+)
+async def process_command_stream(payload: CommandRequest, http_request: Request):
+    """Stream typed command responses token-by-token as NDJSON events."""
+    client_identity = _client_host(http_request)
+    command_id = payload.command_id or uuid.uuid4().hex
+
+    approval = None
+    if payload.approval_token:
+        approval = _approval_store.consume(
+            payload.approval_token,
+            session_id=payload.session_id,
+            client_identity=client_identity,
+        )
+        if approval is None:
+            raise HTTPException(
+                status_code=403, detail="Invalid, expired, or mismatched approval token."
+            )
+
+    with _state_lock:
+        current_time = time.time()
+        last_command_time = CLIENT_COMMAND_TIMES.get(client_identity, 0)
+        if approval is None and current_time - last_command_time < RATE_LIMIT_COOLDOWN:
+            limited = CommandOutcome(
+                response="Rate limit exceeded. Please wait.",
+                action_status="rate_limited",
+                sentiment="negative",
+                metadata={"engine": "rate_limiter", "fallback_reason": "cooldown_active"},
+            )
+            payload_data = _response_from_outcome(limited, command_id=command_id).model_dump()
+
+            async def _limited_stream():
+                yield json.dumps({"type": "text_final", **payload_data}) + "\n"
+                yield json.dumps({"type": "done"}) + "\n"
+
+            return StreamingResponse(_limited_stream(), media_type="application/x-ndjson")
+        CLIENT_COMMAND_TIMES[client_identity] = current_time
+        history_snapshot = memory_store.last(
+            getattr(config, "MEMORY_MAX_INTERACTIONS", 20), session_id=payload.session_id
+        )
+
+    if not _command_admission.acquire(blocking=False):
+        raise HTTPException(status_code=503, detail="Command queue is full")
+
+    command = approval.command if approval else payload.command
+    queue: asyncio.Queue[str | None] = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+
+    def _emit(event: dict) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, json.dumps(event) + "\n")
+
+    def _run_work() -> None:
+        try:
+            logger.info("Processing streaming command mode=%s", payload.mode)
+            outcome = execute_command(
+                command,
+                mode=payload.mode,
+                confirm=approval is not None,
+                brain=brain,
+                llm=llm,
+                conversation_history=history_snapshot,
+                memory_summary_fn=lambda: _memory_summary(payload.session_id),
+                knowledge_context_fn=_knowledge_context,
+                append_conversation_fn=None,
+                analyze_sentiment_fn=analyze_sentiment,
+                client_is_local=_is_local_request(http_request),
+                on_text_delta=lambda delta: (
+                    _emit({"type": "text_delta", "text": delta}) if delta else None
+                ),
+                command_id=command_id,
+                session_id=payload.session_id,
+            )
+            _append_conversation(command, outcome.response, session_id=payload.session_id)
+            approval_token = None
+            if outcome.action_status == "confirmation_required":
+                approval_token = _approval_store.issue(
+                    command=command,
+                    session_id=payload.session_id,
+                    client_identity=client_identity,
+                ).token
+                outcome.pending_command = None
+            final_payload = _response_from_outcome(
+                outcome, command_id=command_id, approval_token=approval_token
+            ).model_dump()
+            _emit({"type": "text_final", **final_payload})
+            _emit({"type": "done"})
+        except Exception as exc:
+            logger.exception("Error processing streaming command")
+            failed = CommandOutcome(
+                response="I encountered an internal error. Please try again.",
+                action_status="failed",
+                sentiment="negative",
+                metadata={"engine": "error", "fallback_reason": type(exc).__name__},
+            )
+            _emit(
+                {
+                    "type": "text_final",
+                    **_response_from_outcome(failed, command_id=command_id).model_dump(),
+                }
+            )
+            _emit({"type": "done"})
+        finally:
+            loop.call_soon_threadsafe(queue.put_nowait, None)
+            _command_admission.release()
+
+    loop.run_in_executor(_command_executor, _run_work)
+
+    async def _event_generator():
+        while True:
+            chunk = await queue.get()
+            if chunk is None:
+                break
+            yield chunk
+
+    return StreamingResponse(_event_generator(), media_type="application/x-ndjson")
 
 
 @api_router.get("/memory", dependencies=[Depends(require_local_request), Depends(require_api_key)])
@@ -1302,6 +1437,78 @@ def ocr_screen_capture(evidence_id: CommandId, payload: OCRRequest, request: Req
 
 
 @api_router.post(
+    "/perception/screen-captures/{evidence_id}/explain",
+    dependencies=[Depends(require_local_request), Depends(require_api_key)],
+)
+def explain_screen_capture(evidence_id: CommandId, payload: OCRRequest, request: Request):
+    """Consent-gated, read-only local explanation of extracted screen OCR text."""
+    from backend.orchestrator.ai_guardrails import (
+        sanitize_untrusted_context,
+        validate_llm_output,
+        wrap_untrusted_context,
+    )
+
+    _require_local_desktop_feature(getattr(config, "PERCEPTION_ENABLED", False), "Local perception")
+    dependencies = _dependencies(request)
+    evidence = dependencies.evidence_store.get(evidence_id, session_id=payload.session_id)
+    if evidence is None:
+        raise HTTPException(status_code=404, detail="Screen capture not found")
+    _consume_scoped_approval(
+        "screen_capture_ocr",
+        evidence_id,
+        ScopedApprovalTokenRequest(
+            session_id=payload.session_id,
+            task_id=evidence.task_id,
+            approval_token=payload.approval_token,
+        ),
+        request,
+    )
+    try:
+        raw_ocr = dependencies.perception_service.extract_ocr(evidence)
+    except (PerceptionUnavailable, FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    guard = sanitize_untrusted_context(raw_ocr, source="screen_ocr")
+    flags = ["injection_detected"] if guard.injection_detected else []
+    ai_mode = str(getattr(config, "AI_FALLBACK_MODE", "full") or "full").strip().lower()
+    llm_obj = llm
+
+    explanation = ""
+    engine = "ocr_preview"
+    if (
+        ai_mode == "full"
+        and getattr(config, "USE_LLM", True)
+        and llm_obj is not None
+        and guard.text
+    ):
+        wrapped = wrap_untrusted_context(guard.text, source="screen_ocr")
+        try:
+            raw_reply = llm_obj.generate_response(
+                "Explain what is shown on the user's screen and highlight any errors concisely.",
+                memory_summary=wrapped,
+                max_tokens=150,
+                include_tools=False,
+            )
+            out_guard = validate_llm_output(str(raw_reply or ""))
+            explanation = out_guard.text
+            flags.extend(out_guard.flags)
+            if explanation:
+                engine = "local_llm"
+        except Exception:
+            logger.warning("Local LLM screen explanation failed; returning OCR summary")
+
+    if not explanation:
+        explanation = guard.text or "No readable text was detected on the captured screen."
+
+    return {
+        "evidence": _evidence_payload(evidence),
+        "explanation": explanation,
+        "engine": engine,
+        "guardrail_flags": sorted(set(flags)),
+    }
+
+
+@api_router.post(
     "/perception/accessibility/approval",
     dependencies=[Depends(require_local_request), Depends(require_api_key)],
 )
@@ -1537,6 +1744,80 @@ async def detect_local_wake_word(request: Request, audio: UploadFile = File(...)
         return {"detected": detection.detected, "provider": detection.provider}
     except Exception as exc:
         raise _voice_http_error(exc) from exc
+
+
+@api_router.post(
+    "/voice/summarize",
+    dependencies=[Depends(require_local_request), Depends(require_api_key)],
+)
+async def summarize_voice_note(request: Request, audio: UploadFile = File(...)):
+    """Transcribe a bounded local audio note and return a read-only local summary."""
+    from backend.orchestrator.ai_guardrails import (
+        sanitize_untrusted_context,
+        validate_llm_output,
+        wrap_untrusted_context,
+    )
+
+    audio_bytes = await _read_voice_upload(audio, request)
+    if not _voice_admission.acquire(blocking=False):
+        raise HTTPException(status_code=503, detail="Voice pipeline is busy")
+    try:
+        pipeline = _voice_pipeline_for(request)
+        stt_result = await _run_voice_work(lambda: pipeline.stt_service.transcribe(audio_bytes))
+    except Exception as exc:
+        raise _voice_http_error(exc) from exc
+    finally:
+        _voice_admission.release()
+
+    transcript = str(getattr(stt_result, "text", "") or "").strip()
+    if not transcript:
+        return {
+            "transcript": "",
+            "summary": "No speech detected in the recording.",
+            "engine": "stt",
+        }
+
+    guard = sanitize_untrusted_context(transcript, source="voice_transcript")
+    flags = ["injection_detected"] if guard.injection_detected else []
+    ai_mode = str(getattr(config, "AI_FALLBACK_MODE", "full") or "full").strip().lower()
+    llm_obj = llm
+
+    summary = ""
+    engine = "extractive"
+    if (
+        ai_mode == "full"
+        and getattr(config, "USE_LLM", True)
+        and llm_obj is not None
+        and guard.text
+    ):
+        wrapped = wrap_untrusted_context(guard.text, source="voice_transcript")
+        try:
+            raw_summary = llm_obj.generate_response(
+                "Summarize this local voice note into concise key points and action items.",
+                memory_summary=wrapped,
+                max_tokens=150,
+                include_tools=False,
+            )
+            out_guard = validate_llm_output(str(raw_summary or ""))
+            summary = out_guard.text
+            flags.extend(out_guard.flags)
+            if summary:
+                engine = "local_llm"
+        except Exception:
+            logger.warning(
+                "Local LLM voice summarization failed; falling back to extractive summary"
+            )
+
+    if not summary:
+        summary = guard.text[:400]
+
+    return {
+        "transcript": transcript,
+        "summary": summary,
+        "engine": engine,
+        "provider": getattr(stt_result, "provider", "unknown"),
+        "guardrail_flags": sorted(set(flags)),
+    }
 
 
 @api_router.post(
@@ -1968,6 +2249,10 @@ def model_status(request: Request):
     voice_status = pipeline.status()
     voice_status["wake_word"] = local_wake_detector.status()
     return {
+        "rate_limit": {
+            "backend": "local" if rate_limit_middleware.local_limiter else "redis",
+            "ready": rate_limit_middleware.ready,
+        },
         "neural_net": {
             "enabled": neural_enabled,
             "loaded": brain is not None,
@@ -1977,6 +2262,10 @@ def model_status(request: Request):
         "gguf_llm": {
             "enabled": getattr(config, "USE_LLM", True),
             "loaded": _llm_status["ready"],
+            "backend": _llm_status.get("backend"),
+            "device": _llm_status.get("device"),
+            "gpu_layers": _llm_status.get("gpu_layers"),
+            "fallback_reason": _llm_status.get("fallback_reason"),
             "status": status_str,
             "message": _llm_status["message"],
             "name": os.path.basename(MODEL_PATH),
@@ -2056,6 +2345,8 @@ def update_settings(payload: SettingsPayload):
                         "Could not parse existing settings.json, overwriting with new settings"
                     )
             existing.update(data)
+            if "ai_fallback_mode" in data:
+                config.AI_FALLBACK_MODE = data["ai_fallback_mode"]
             os.makedirs(os.path.dirname(settings_path), exist_ok=True)
             with open(tmp_path, "w", encoding="utf-8") as f:
                 json.dump(existing, f, indent=2)
@@ -2070,6 +2361,69 @@ def update_settings(payload: SettingsPayload):
             logger.exception("Failed to clean up temporary settings file")
         logger.exception("Failed to write settings")
         raise HTTPException(status_code=500, detail="Failed to write settings")
+
+
+@api_router.get(
+    "/governance/summary",
+    dependencies=[Depends(require_local_request), Depends(require_api_key)],
+)
+def governance_summary():
+    from backend.telemetry import summarize_audit_log
+    from core.release_manifest import verify_manifest
+
+    manifest_path = getattr(config, "MODEL_RELEASE_MANIFEST_PATH", None) or os.path.join(
+        config.MODEL_DIR, "manifest.json"
+    )
+    manifest_status = "missing"
+    manifest_errors: list[str] = []
+    if manifest_path and os.path.exists(manifest_path):
+        try:
+            manifest_errors = verify_manifest(manifest_path, config.MODEL_DIR)
+            manifest_status = "verified" if not manifest_errors else "invalid"
+        except Exception:
+            manifest_status = "invalid"
+            manifest_errors = ["manifest_unreadable"]
+
+    return {
+        "ai_fallback_mode": getattr(config, "AI_FALLBACK_MODE", "full"),
+        "audit_log_command_text": bool(getattr(config, "AUDIT_LOG_COMMAND_TEXT", False)),
+        "manifest": {
+            "status": manifest_status,
+            "errors": manifest_errors,
+            "enforced": bool(getattr(config, "MODEL_ENFORCE_MANIFEST", False)),
+        },
+        "audit": summarize_audit_log(),
+    }
+
+
+class CorrectionPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    raw_text: str = Field(..., min_length=1, max_length=500)
+    predicted_intent: Optional[str] = Field(default=None, max_length=128)
+    expected_intent: str = Field(..., min_length=1, max_length=128)
+    session_id: SessionId = "default"
+
+
+@api_router.post(
+    "/governance/corrections",
+    dependencies=[Depends(require_local_request), Depends(require_api_key)],
+)
+def record_intent_correction(payload: CorrectionPayload):
+    """Persist an explicit user-approved intent correction locally for offline retraining."""
+    corrections_path = os.path.join(config.DATA_DIR, "user_corrections.jsonl")
+    entry = {
+        "timestamp": time.time(),
+        "raw_text": payload.raw_text.strip(),
+        "predicted_intent": payload.predicted_intent,
+        "expected_intent": payload.expected_intent.strip(),
+        "session_id": payload.session_id,
+    }
+    with _settings_lock:
+        os.makedirs(os.path.dirname(corrections_path), exist_ok=True)
+        with open(corrections_path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry) + "\n")
+    return {"status": "recorded"}
 
 
 def default_dependencies() -> AppDependencies:

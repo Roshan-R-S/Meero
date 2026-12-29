@@ -46,8 +46,8 @@ jobs:
         run: |
           python scripts/evaluate.py \
             --model build/model-artifacts/chat_model.h5 \
-            --tokenizer build/model-artifacts/tokenizer.pkl \
-            --label-encoder build/model-artifacts/label_encoder.pkl \
+            --tokenizer build/model-artifacts/tokenizer.json \
+            --label-encoder build/model-artifacts/label_encoder.json \
             --eval-cases data/model_eval_cases.json \
             --out build/model-artifacts/release-evaluation.json
 

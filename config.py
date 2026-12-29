@@ -31,6 +31,8 @@ def _load_env_file(path, override_loaded=False):
                 os.environ[key] = value
 
 
+if getattr(sys, "frozen", False):
+    _load_env_file(os.path.join(os.path.dirname(sys.executable), ".env"))
 _load_env_file(os.path.join(BASE_DIR, ".env"))
 _load_env_file(os.path.join(BASE_DIR, "backend", ".env"), override_loaded=True)
 
@@ -72,6 +74,8 @@ def _resolve_data_dir() -> str:
 
 DATA_DIR = _resolve_data_dir()
 INTENTS_FILE = os.path.join(DATA_DIR, "intents.json")
+if not os.path.isfile(INTENTS_FILE):
+    INTENTS_FILE = os.path.join(BASE_DIR, "data", "intents.json")
 
 
 def _resolve_frontend_dist_dir() -> str:
@@ -87,20 +91,30 @@ SERVE_FRONTEND = _env_bool("SERVE_FRONTEND", bool(getattr(sys, "frozen", False))
 # Default model locations live under the `models/` directory. The training
 # script will write versioned artifacts and also update the canonical
 # filenames below so the app always loads the latest model by default.
-MODEL_DIR = os.path.join(BASE_DIR, "models")
+MODEL_DIR = os.path.abspath(
+    os.environ.get("MEERO_MODEL_DIR")
+    or os.path.join(
+        os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else BASE_DIR, "models"
+    )
+)
 os.makedirs(MODEL_DIR, exist_ok=True)
 LOCAL_LLM_DIR = os.path.join(MODEL_DIR, "local-llm")
 LOCAL_STT_DIR = os.path.join(MODEL_DIR, "local-stt")
 LOCAL_TTS_DIR = os.path.join(MODEL_DIR, "local-tts")
-MODEL_FILE = os.path.join(MODEL_DIR, "chat_model.h5")
-TOKENIZER_FILE = os.path.join(MODEL_DIR, "tokenizer.pkl")
-LABEL_ENCODER_FILE = os.path.join(MODEL_DIR, "label_encoder.pkl")
+NEURAL_BACKEND = os.environ.get("MEERO_NEURAL_BACKEND", "keras")
+MODEL_FILE = os.path.join(
+    MODEL_DIR, "chat_model.onnx" if NEURAL_BACKEND == "onnx" else "chat_model.h5"
+)
+TOKENIZER_FILE = os.path.join(MODEL_DIR, "tokenizer.json")
+LABEL_ENCODER_FILE = os.path.join(MODEL_DIR, "label_encoder.json")
 
 
 # Apps — resolved dynamically so paths work on any Windows install
-CALCULATOR_PATH = shutil.which("calc") or "C:\\Windows\\System32\\calc.exe"
-NOTEPAD_PATH = shutil.which("notepad") or "C:\\Windows\\System32\\notepad.exe"
-PAINT_PATH = shutil.which("mspaint") or "C:\\Windows\\System32\\mspaint.exe"
+CALCULATOR_PATH = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "calc.exe")
+NOTEPAD_PATH = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "notepad.exe")
+PAINT_PATH = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "mspaint.exe")
+if not os.path.isfile(PAINT_PATH) and os.environ.get("LOCALAPPDATA"):
+    PAINT_PATH = os.path.join(os.environ["LOCALAPPDATA"], "Microsoft", "WindowsApps", "mspaint.exe")
 VSCODE_PATH = shutil.which("code") or "C:\\Windows\\System32\\code.exe"
 
 # Social Media URLs
@@ -166,8 +180,13 @@ DEFAULT_GGUF_TEACHER_MODEL_PATHS = _resolve_teacher_model_paths()
 # Feature flags
 # The committed classifier currently remains opt-in until it passes the independent
 # release gates. The local GGUF fallback remains available and never leaves the host.
-USE_NEURAL_NET = _env_bool("USE_NEURAL_NET", True)
-USE_LLM = _env_bool("USE_LLM", True)
+USE_NEURAL_NET = _env_bool(
+    "USE_NEURAL_NET",
+    all(os.path.isfile(p) for p in (MODEL_FILE, TOKENIZER_FILE, LABEL_ENCODER_FILE)),
+)
+USE_LLM = _env_bool("USE_LLM", not getattr(sys, "frozen", False) or os.path.isfile(LLM_MODEL_PATH))
+AI_FALLBACK_MODE = os.environ.get("AI_FALLBACK_MODE", "full").strip().lower()
+MODEL_ENFORCE_MANIFEST = _env_bool("MODEL_ENFORCE_MANIFEST", False)
 
 
 def _has_nvidia_gpu_driver() -> bool:
@@ -177,26 +196,14 @@ def _has_nvidia_gpu_driver() -> bool:
     )
 
 
-def _default_llm_device() -> str:
-    explicit = os.environ.get("LLM_DEVICE") or os.environ.get("LOCAL_LLM_DEVICE")
-    if explicit:
-        return explicit.strip().lower()
-    if not _has_nvidia_gpu_driver():
-        return "cpu"
-    try:
-        import torch
-
-        if torch.cuda.is_available():
-            return "gpu"
-    except Exception:
-        pass
-    return "cpu"
-
-
-LLM_DEVICE = _default_llm_device()
+LLM_DEVICE = (os.getenv("LLM_DEVICE") or os.getenv("LOCAL_LLM_DEVICE") or "auto").strip().lower()
+LLM_BACKEND = os.getenv("LLM_BACKEND", "auto").strip().lower()
+LLM_GPU_LAYERS = os.getenv("LLM_GPU_LAYERS", "auto").strip().lower()
+LLM_CONTEXT_SIZE = os.getenv("LLM_CONTEXT_SIZE", "2048")
 LOCAL_DESKTOP_MODE = _env_bool("LOCAL_DESKTOP_MODE", False)
 WEB_SAFE_MODE = _env_bool("WEB_SAFE_MODE", True)
 CORS_ORIGINS = _env_list("CORS_ORIGINS", ["http://localhost:5173", "http://127.0.0.1:5173"])
+RATE_LIMIT_BACKEND = os.environ.get("RATE_LIMIT_BACKEND", "auto").strip().lower()
 RATE_LIMIT_COOLDOWN = float(os.environ.get("RATE_LIMIT_COOLDOWN", "1.0"))
 MEERO_API_KEY = os.environ.get("MEERO_API_KEY", "")
 AUTH_MODE = os.environ.get("AUTH_MODE", "api_key").strip().lower()

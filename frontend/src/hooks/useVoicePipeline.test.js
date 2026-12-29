@@ -54,6 +54,7 @@ describe("useVoicePipeline", () => {
   beforeEach(() => {
     originalAudio = globalThis.Audio;
     globalThis.Audio = MockAudio;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:meero-test");
     audioInstances = [];
     mocks.recorder.recording = false;
     mocks.recorder.micEnergyLevel = 0;
@@ -71,6 +72,7 @@ describe("useVoicePipeline", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     globalThis.Audio = originalAudio;
     vi.clearAllMocks();
   });
@@ -111,7 +113,10 @@ describe("useVoicePipeline", () => {
     );
     expect(onResult).toHaveBeenCalledWith(response);
     expect(setState).toHaveBeenCalledWith("speaking");
-    expect(audioInstances[0].source).toBe("data:audio/wav;base64,UklGRg==");
+    expect(audioInstances[0].source).toBe("blob:meero-test");
+    const played = URL.createObjectURL.mock.calls[0][0];
+    expect(played.type).toBe("audio/wav");
+    expect(played.size).toBe(4);
     expect(audioInstances[0].play).toHaveBeenCalledOnce();
     expect(result.current.processing).toBe(false);
 

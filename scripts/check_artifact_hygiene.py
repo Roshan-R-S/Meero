@@ -10,6 +10,7 @@ import sys
 DENIED = (
     re.compile(r"(^|/)[^/]+\.db(?:-(?:journal|shm|wal))?$", re.IGNORECASE),
     re.compile(r"(^|/)(?:settings\.json|audit\.jsonl)$", re.IGNORECASE),
+    re.compile(r"^build/(?:validation|candidates)/", re.IGNORECASE),
     re.compile(r"^data/(?:voice-cache|screenshots)/", re.IGNORECASE),
     re.compile(r"^frontend/(?:dist|test-results|playwright-report)/", re.IGNORECASE),
     re.compile(r"^models/.*\.(?:h5|pkl|gguf)$", re.IGNORECASE),

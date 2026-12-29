@@ -1,0 +1,5 @@
+-r requirements-windows.txt
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.26-cu130/llama_cpp_python-0.3.26-py3-none-win_amd64.whl#sha256=6f9a7b61c78d9d5e21565ec851de581bb30af0f4361cba07846f39142682d688
+nvidia-cublas==13.11.0.59
+nvidia-cuda-nvrtc==13.5.79
+nvidia-cuda-runtime==13.5.76

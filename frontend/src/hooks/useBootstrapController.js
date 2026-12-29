@@ -39,7 +39,7 @@ export default function useBootstrapController() {
       const neuralStatus = status.neural_net?.status;
       const neuralFailed = neuralStatus === "error";
       const neuralReady = !status.neural_net?.enabled || status.neural_net?.loaded || neuralFailed;
-      const llmReady = !status.gguf_llm?.enabled || status.gguf_llm?.loaded;
+      const llmReady = !status.gguf_llm?.enabled || status.gguf_llm?.loaded || status.gguf_llm?.status === "error";
       const llmMissing = status.gguf_llm?.status === "missing";
       setNeuralError(neuralFailed);
       setGgufMissing(llmMissing);

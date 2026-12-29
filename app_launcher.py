@@ -9,9 +9,11 @@ Finds and opens any installed application by name using multiple strategies:
 import glob
 import logging
 import os
+import re
 import shutil
 import subprocess
 import time
+from pathlib import Path
 
 import config
 
@@ -21,6 +23,66 @@ logger = logging.getLogger(__name__)
 _start_menu_cache = None
 _start_menu_cache_time = 0.0
 _START_MENU_CACHE_TTL = 3600  # 1 hour
+
+
+def canonical_app(name):
+    name = " ".join(name.casefold().split())
+    return {
+        "visual studio code": "vscode",
+        "vs code": "vscode",
+        "code": "vscode",
+        "vlc media player": "vlc",
+        "calc": "calculator",
+        "microsoft paint": "paint",
+    }.get(name, name)
+
+
+def resolve_windows_app(name):
+    name = canonical_app(name)
+    system = {
+        "notepad": config.NOTEPAD_PATH,
+        "calculator": config.CALCULATOR_PATH,
+        "paint": config.PAINT_PATH,
+    }
+    if name in system:
+        path = Path(system[name])
+        return path if path.is_file() else None
+    layouts = {
+        "vscode": [
+            ("LOCALAPPDATA", "Programs/Microsoft VS Code/Code.exe"),
+            ("ProgramFiles", "Microsoft VS Code/Code.exe"),
+        ],
+        "spotify": [
+            ("APPDATA", "Spotify/Spotify.exe"),
+            ("LOCALAPPDATA", "Microsoft/WindowsApps/Spotify.exe"),
+        ],
+        "vlc": [
+            ("ProgramFiles", "VideoLAN/VLC/vlc.exe"),
+            ("ProgramFiles(x86)", "VideoLAN/VLC/vlc.exe"),
+        ],
+    }
+    for env, relative in layouts.get(name, ()):
+        if not os.environ.get(env):
+            continue
+        root = Path(os.environ[env]).resolve()
+        candidate = root / relative
+        if candidate.is_file() and candidate.resolve().is_relative_to(root):
+            return candidate
+    if name == "vscode":
+        # A registered Code installation can reside on a secondary drive.
+        import winreg
+
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(
+                    hive, r"Software\Microsoft\Windows\CurrentVersion\App Paths\Code.exe"
+                ) as key:
+                    exe = Path(winreg.QueryValue(key, None).strip('"'))
+                    if exe.is_absolute() and exe.name.lower() == "code.exe" and exe.is_file():
+                        return exe
+            except OSError:
+                continue
+    return None
 
 
 def _normalized_allowlist(config_name):
@@ -95,7 +157,9 @@ def _build_start_menu_cache():
 def _find_in_start_menu(app_name):
     """Find the best matching .lnk shortcut for the given app name."""
     cache = _build_start_menu_cache()
-    app_lower = app_name.lower().strip()
+    app_lower = canonical_app(app_name)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9 _+.-]{0,127}", app_lower):
+        return False, "Invalid application name."
 
     # 1. Exact match
     if app_lower in cache:
@@ -120,13 +184,31 @@ def find_and_open_app(app_name):
     2. Search Windows Start Menu shortcuts
     3. Try direct os.startfile() as last resort
     """
-    app_lower = app_name.lower().strip()
+    app_lower = canonical_app(app_name)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9 _+.-]{0,127}", app_lower):
+        return False, "Invalid application name."
 
     if not app_lower:
         return False, "I didn't catch the application name."
 
     if not is_app_allowed(app_lower):
         return _blocked_message(app_name, "opening", "APP_LAUNCH_ALLOWLIST")
+
+    if (
+        config.LOCAL_DESKTOP_MODE
+        and os.name == "nt"
+        and app_lower in {"vscode", "spotify", "vlc", "paint", "calculator", "notepad"}
+    ):
+        executable = resolve_windows_app(app_lower)
+        if executable is None:
+            return False, f"I couldn't locate a trusted installation of {app_lower}."
+        try:
+            subprocess.Popen(
+                [str(executable)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+            return True, f"Opening {app_lower}."
+        except OSError:
+            return False, f"I couldn't start {app_lower}."
 
     # Strategy 1: Check PATH (works for CLI tools, browsers, etc.)
     exe_path = shutil.which(app_lower)
@@ -196,12 +278,47 @@ def find_and_open_app(app_name):
     return False, f"I couldn't find an application called {app_name}."
 
 
+def single_window_pid(process_name):
+    """Select a single visible main window. Refuse ambiguous multi-window apps."""
+    import ctypes
+    from ctypes import wintypes
+
+    import psutil
+
+    windows = []
+    user32 = ctypes.windll.user32
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    @callback
+    def visit(hwnd, _):
+        handle = wintypes.HWND(hwnd)
+        if user32.IsWindowVisible(handle) and user32.GetWindowTextLengthW(handle):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+            try:
+                process = psutil.Process(pid.value)
+                if (
+                    process.name().casefold() == process_name.casefold()
+                    and process.username() == psutil.Process().username()
+                ):
+                    windows.append(process.pid)
+            except psutil.Error:
+                pass
+        return True
+
+    if not user32.EnumWindows(visit, 0) or len(windows) != 1:
+        return None
+    return windows[0]
+
+
 def close_app_by_name(app_name):
     """
     Try to close an application by name using taskkill.
     Returns (success, message).
     """
-    app_lower = app_name.lower().strip()
+    app_lower = canonical_app(app_name)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9 _+.-]{0,127}", app_lower):
+        return False, "Invalid application name."
 
     if not app_lower:
         return False, "I didn't catch the application name."
@@ -248,7 +365,13 @@ def close_app_by_name(app_name):
 
     force_close = app_lower in _normalized_allowlist("APP_FORCE_CLOSE_ALLOWLIST")
 
-    taskkill_args = ["taskkill", "/im", process_name]
+    pid = single_window_pid(process_name)
+    if not pid:
+        return False, "I could not identify a single application window to close."
+    executable = os.path.join(
+        os.environ.get("SystemRoot", "C:\\Windows"), "System32", "taskkill.exe"
+    )
+    taskkill_args = [executable, "/pid", str(pid)]
     if force_close:
         taskkill_args.insert(1, "/f")
 
@@ -268,7 +391,7 @@ def close_app_by_name(app_name):
         return False, "Closing the application timed out."
 
     if result.returncode == 0:
-        return True, f"Closed {app_name}."
+        return True, f"Requested closing {app_name}. Check for any save prompts."
     else:
         logger.warning("taskkill failed for '%s': %s", process_name, result.stderr.strip())
         return False, f"I couldn't close {app_name}. It may not be running."

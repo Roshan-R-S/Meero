@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 from urllib.parse import urlsplit
+
+from core.release_manifest import verify_manifest
 
 _PLACEHOLDER_KEYS = {
     "change-this-local-key",
@@ -53,6 +56,11 @@ def runtime_config_errors(settings: Any) -> list[str]:
 
     desktop = bool(getattr(settings, "LOCAL_DESKTOP_MODE", False))
     web_safe = bool(getattr(settings, "WEB_SAFE_MODE", True))
+    limiter = getattr(settings, "RATE_LIMIT_BACKEND", "auto")
+    if limiter not in {"auto", "local", "redis"}:
+        errors.append("invalid_rate_limit_backend")
+    if limiter == "local" and not desktop:
+        errors.append("local_limiter_requires_desktop")
     if desktop and web_safe:
         errors.append("desktop_mode_conflicts_with_web_safe_mode")
     if desktop and not getattr(settings, "APP_LAUNCH_ALLOWLIST", ()):
@@ -61,6 +69,27 @@ def runtime_config_errors(settings: Any) -> list[str]:
         errors.append("desktop_close_allowlist_missing")
     if desktop and auth_mode == "session":
         errors.append("desktop_mode_cannot_use_network_session_auth")
+    if bool(getattr(settings, "MODEL_ENFORCE_MANIFEST", False)):
+        model_dir = str(getattr(settings, "MODEL_DIR", "") or "")
+        manifest_path = str(
+            getattr(settings, "MODEL_RELEASE_MANIFEST_PATH", "")
+            or (os.path.join(model_dir, "manifest.json") if model_dir else "")
+        )
+        if not manifest_path or not os.path.exists(manifest_path):
+            errors.append("model_manifest_missing")
+        else:
+            try:
+                required = []
+                if getattr(settings, "USE_NEURAL_NET", False):
+                    required.extend(
+                        (settings.MODEL_FILE, settings.TOKENIZER_FILE, settings.LABEL_ENCODER_FILE)
+                    )
+                if getattr(settings, "USE_LLM", False):
+                    required.append(settings.LLM_MODEL_PATH)
+                if verify_manifest(manifest_path, model_dir, required=required):
+                    errors.append("model_manifest_verification_failed")
+            except Exception:
+                errors.append("model_manifest_verification_failed")
     return errors
 
 

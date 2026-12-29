@@ -35,10 +35,13 @@ def collect_capabilities(profile: str | None = None) -> dict[str, Any]:
     profile = _profile_name(profile)
     data_dir = Path(config.DATA_DIR)
     llm_path = Path(config.LLM_MODEL_PATH)
-    model_manifest = Path(getattr(config, "MODEL_RELEASE_MANIFEST_PATH", ""))
+    model_manifest = Path(
+        getattr(config, "MODEL_RELEASE_MANIFEST_PATH", "")
+        or (Path(config.MODEL_DIR) / "manifest.json" if config.MODEL_ENFORCE_MANIFEST else "")
+    )
     model_errors: list[str] | None = None
     if model_manifest.is_file():
-        model_errors = verify_manifest(model_manifest, llm_path.parent)
+        model_errors = verify_manifest(model_manifest, model_manifest.parent)
 
     report = {
         "profile": profile,
@@ -107,7 +110,21 @@ def strict_failures(report: dict[str, Any], profile: str | None = None) -> list[
         failures.extend(errors)
     if report["local_models"]["llm_configured"] and not report["local_models"]["llm_present"]:
         failures.append("configured_llm_missing")
+    if profile == "voice":
+        from backend.voice.stt_service import STTService
+
+        if config.VOICE_STT_PROVIDER == "vosk" and (
+            not report["local_voice"]["vosk_module"]
+            or not (STTService._resolve_vosk_model_path() / "am" / "final.mdl").is_file()
+        ):
+            failures.append("vosk_unavailable")
+        if config.VOICE_TTS_PROVIDER == "xtts" and (
+            not config.VOICE_CLONE_REFERENCE_AUDIOS or importlib.util.find_spec("TTS") is None
+        ):
+            failures.append("xtts_unavailable")
     if profile == "desktop":
+        if not report["desktop"]["enabled"]:
+            failures.append("desktop_mode_disabled")
         if not report["desktop"]["launch_allowlist_configured"]:
             failures.append("desktop_launch_allowlist_missing")
         if not report["desktop"]["close_allowlist_configured"]:

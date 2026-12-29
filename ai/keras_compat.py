@@ -19,7 +19,17 @@ def _patch_layer_from_config(layer_cls):
     @classmethod
     def from_config_without_quantization(cls, config):
         cleaned = dict(config)
-        cleaned.pop("quantization_config", None)
+        if cleaned.get("quantization_config") is None:
+            cleaned.pop("quantization_config", None)
+        # Keras 3.16 writes explicit default axes which older Keras rejects.
+        # Preserve non-default axes so unsupported initializers fail closed.
+        init = cleaned.get("kernel_initializer")
+        if isinstance(init, dict) and init.get("class_name") == "GlorotUniform":
+            settings = dict(init["config"])
+            for field in ("input_axes", "output_axes"):
+                if settings.get(field) is None:
+                    settings.pop(field, None)
+            cleaned["kernel_initializer"] = {**init, "config": settings}
         return original_from_config(cleaned)
 
     layer_cls.from_config = from_config_without_quantization
@@ -43,9 +53,9 @@ def load_model_compat(model_path):
     try:
         return load_model(model_path)
     except TypeError as exc:
-        if "quantization_config" not in str(exc):
+        if not any(key in str(exc) for key in ("quantization_config", "input_axes", "output_axes")):
             raise
-        logger.warning("Retrying Keras model load after applying legacy quantization_config patch")
+        logger.warning("Retrying Keras model load with legacy layer defaults")
         _patch_quantization_config_layers()
         return load_model(model_path)
 

@@ -41,6 +41,8 @@ class LocalWakeWordDetector:
     def detect(self, audio: bytes) -> WakeDetection:
         # Vosk can use its grammar mode; other installed local providers still
         # remain local and fall back to a short regular transcription.
+        if not getattr(config, "LOCAL_WAKE_WORD_ENABLED", True) or not self.phrases:
+            return WakeDetection(False, getattr(self.stt, "provider", "unknown"))
         transcribe_keywords = getattr(self.stt, "transcribe_keywords", None)
         if callable(transcribe_keywords):
             transcript = transcribe_keywords(audio, self.phrases)

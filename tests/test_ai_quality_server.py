@@ -29,6 +29,7 @@ class FakeLLM:
 def client_with_server_state(monkeypatch, brain=None, llm=None, summary=""):
     import backend.app as server
 
+    monkeypatch.setattr(server.config, "USE_NEURAL_NET", True)
     server.CLIENT_COMMAND_TIMES.clear()
     server.CONVERSATION_HISTORY.clear()
     monkeypatch.setattr(server, "brain", brain)

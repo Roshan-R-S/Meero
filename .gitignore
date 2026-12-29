@@ -24,6 +24,8 @@ models/*.metadata.json
 models/intents.teacher_augmented.json*
 archive/
 *.db-journal
+*.db-shm
+*.db-wal
 
 # Runtime state
 *.db

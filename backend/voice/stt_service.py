@@ -59,14 +59,37 @@ class STTService:
         except ImportError as exc:
             raise STTUnavailableError("Vosk is not installed") from exc
 
-        grammar = json.dumps([*phrases, "[unk]"])
         with self._inference_lock:
             model = self._get_vosk_model()
+            # Kaldi otherwise silently drops unknown words, shortening the
+            # grammar to common words like "hey". Never accept partial phrases.
+            lookup = getattr(model, "vosk_model_find_word", None)
+            supported = [
+                phrase
+                for phrase in phrases
+                if phrase.strip() and (not lookup or all(lookup(w) >= 0 for w in phrase.split()))
+            ]
+            aliases = {}
+            if (
+                lookup
+                and "hey meero" in phrases
+                and lookup("meero") < 0
+                and lookup("hey") >= 0
+                and lookup("miro") >= 0
+            ):
+                # Include near-sounding distractors in Kaldi's search graph.
+                # Only the tested "miro" pronunciation maps to Meero.
+                aliases["hey miro"] = "hey meero"
+                supported.extend("hey " + w for w in ("miro", "mirror", "nero") if lookup(w) >= 0)
+            if not supported:
+                return ""
+            grammar = json.dumps([*supported, "[unk]"])
             with temporary_wav(audio) as path, wave.open(str(path), "rb") as wav_file:
                 recognizer = KaldiRecognizer(model, wav_file.getframerate(), grammar)
                 while chunk := wav_file.readframes(4000):
                     recognizer.AcceptWaveform(chunk)
-                return json.loads(recognizer.FinalResult()).get("text", "").strip()
+                text = json.loads(recognizer.FinalResult()).get("text", "").strip()
+                return aliases.get(text, text)
 
     def _model_path(self) -> str:
         if self.provider == "faster-whisper":

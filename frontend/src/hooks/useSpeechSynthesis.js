@@ -3,15 +3,20 @@ import { API_URL, AUTH_VALUE, streamVoiceSynthesis } from "../api";
 import { logger } from "../utils/logger";
 import { AudioChunkQueue } from "./useVoicePipeline";
 
+const FIRST_AUDIO_CHUNK_TIMEOUT_MS = 1800;
+
 /**
  * Hook for TTS output.
- * - When localVoiceEnabled=true: streams audio from /voice/synthesize/stream (XTTS cloned voice).
- * - Fallback: /voice/synthesize blob or browser Web Speech API.
+ * - When localVoiceEnabled=true: streams audio from /voice/synthesize/stream.
+ * - If local synthesis stalls past FIRST_AUDIO_CHUNK_TIMEOUT_MS or errors, falls back
+ *   only to an explicitly local browser voice. Never replay a partially spoken reply.
  */
 const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEnabled = false) => {
   const synth = useRef(null);
+  const currentUtterance = useRef(null);
   const audioRef = useRef(null);
   const chunkQueueRef = useRef(null);
+  const streamAbortRef = useRef(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -24,7 +29,10 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
       if (!synth.current && typeof window !== "undefined") {
         synth.current = window.speechSynthesis;
       }
-      if (!synth.current) return;
+      if (!synth.current) {
+        setState("idle");
+        return;
+      }
 
       if (synth.current.speaking) synth.current.cancel();
 
@@ -32,16 +40,23 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
       const utterance = new SpeechSynthesisUtterance(text);
 
       const voices = synth.current.getVoices?.() || [];
-      const preferredVoice =
-        voices.find((v) => v.lang?.startsWith("en") && (v.localService || v.default)) ||
-        voices.find((v) => v.lang?.startsWith("en")) ||
-        voices[0];
+      const preferredVoice = voices.find((v) => v.lang?.startsWith("en") && v.localService === true);
+      if (localVoiceEnabled && !preferredVoice) {
+        setState("idle");
+        return;
+      }
+      currentUtterance.current = utterance;
       if (preferredVoice) utterance.voice = preferredVoice;
 
       utterance.pitch = voiceConfig.pitch ?? 1.0;
       utterance.rate = voiceConfig.rate ?? 1.0;
 
+      utterance.onerror = () => {
+        if (currentUtterance.current === utterance) setState("idle");
+      };
       utterance.onend = () => {
+        if (currentUtterance.current !== utterance) return;
+        currentUtterance.current = null;
         logger.log("[TTS] Browser speech finished -> triggering onComplete");
         setState("idle");
         if (onComplete) onComplete();
@@ -49,7 +64,7 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
 
       synth.current.speak(utterance);
     },
-    [setState, onComplete, voiceConfig.pitch, voiceConfig.rate],
+    [setState, onComplete, voiceConfig.pitch, voiceConfig.rate, localVoiceEnabled],
   );
 
   const _playLocalXTTS = useCallback(
@@ -57,14 +72,31 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
       setState("speaking");
       let receivedChunk = false;
 
-      // Stop previous chunk queue or audio
+      if (streamAbortRef.current) {
+        streamAbortRef.current.abort();
+        streamAbortRef.current = null;
+      }
       if (chunkQueueRef.current) {
         chunkQueueRef.current.stop();
         chunkQueueRef.current = null;
       }
       if (audioRef.current) {
+        URL.revokeObjectURL(audioRef.current.src);
         audioRef.current.pause();
         audioRef.current = null;
+      }
+
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
+      const hasBrowserSpeech =
+        Boolean(synth.current?.getVoices?.().some((v) => v.lang?.startsWith("en") && v.localService === true));
+      let firstChunkTimer = null;
+      if (hasBrowserSpeech) {
+        firstChunkTimer = setTimeout(() => {
+          if (!receivedChunk) {
+            controller.abort();
+          }
+        }, FIRST_AUDIO_CHUNK_TIMEOUT_MS);
       }
 
       try {
@@ -78,21 +110,47 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
         );
         chunkQueueRef.current = queue;
 
-        await streamVoiceSynthesis(text, (event) => {
-          if (event.type === "audio_chunk" && event.audio_base64) {
-            receivedChunk = true;
-            queue.enqueue(event.audio_base64, event.mime_type || "audio/wav");
-          } else if (event.type === "done") {
-            queue.markDone();
-          } else if (event.type === "error") {
-            throw new Error(event.message || "TTS stream error");
-          }
-        });
+        await streamVoiceSynthesis(
+          text,
+          (event) => {
+            if (streamAbortRef.current !== controller || controller.signal.aborted) return;
+            if (event.type === "audio_chunk" && event.audio_base64) {
+              if (!receivedChunk && firstChunkTimer) {
+                clearTimeout(firstChunkTimer);
+                firstChunkTimer = null;
+              }
+              receivedChunk = true;
+              queue.enqueue(event.audio_base64, event.mime_type || "audio/wav");
+            } else if (event.type === "done") {
+              queue.markDone();
+            } else if (event.type === "error") {
+              throw new Error(event.message || "TTS stream error");
+            }
+          },
+          { signal: controller.signal },
+        );
 
         if (!receivedChunk) {
           throw new Error("No audio chunks received from stream");
         }
       } catch {
+        if (firstChunkTimer) {
+          clearTimeout(firstChunkTimer);
+          firstChunkTimer = null;
+        }
+        if (streamAbortRef.current !== controller) return;
+        if (chunkQueueRef.current) {
+          chunkQueueRef.current.stop();
+          chunkQueueRef.current = null;
+        }
+        if (receivedChunk) {
+          setState("idle");
+          return;
+        }
+        if (hasBrowserSpeech) {
+          _playBrowserTTS(text);
+          return;
+        }
         logger.error("tts_streaming_synthesis_failed");
         try {
           const headers = { "Content-Type": "application/json" };
@@ -104,16 +162,19 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
             method: "POST",
             headers,
             credentials: "include",
+            signal: controller.signal,
             body: JSON.stringify({ text }),
           });
 
           if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
 
           const blob = await res.blob();
+          if (streamAbortRef.current !== controller) return;
           const url = URL.createObjectURL(blob);
 
           if (audioRef.current) {
-            audioRef.current.pause();
+            URL.revokeObjectURL(audioRef.current.src);
+        audioRef.current.pause();
             audioRef.current = null;
           }
 
@@ -137,6 +198,7 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
 
           await audio.play();
         } catch {
+          if (streamAbortRef.current !== controller) return;
           logger.error("tts_fallback_synthesis_failed");
           _playBrowserTTS(text);
         }
@@ -157,6 +219,11 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
   );
 
   const cancel = useCallback(() => {
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort();
+      streamAbortRef.current = null;
+    }
+    currentUtterance.current = null;
     // Cancel browser TTS
     if (synth.current && synth.current.speaking) {
       synth.current.cancel();
@@ -168,6 +235,7 @@ const useSpeechSynthesis = (setState, onComplete, voiceConfig = {}, localVoiceEn
     }
     // Cancel XTTS audio
     if (audioRef.current) {
+      URL.revokeObjectURL(audioRef.current.src);
       audioRef.current.pause();
       audioRef.current = null;
     }

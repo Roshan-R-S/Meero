@@ -131,6 +131,11 @@ COMMAND_ROUTE_SPECS = (
         operation="browser_navigation",
         matcher="_match_social_media",
     ),
+    CommandRouteSpec(
+        name="daily_briefing",
+        handler="daily_briefing",
+        matcher="_match_daily_briefing",
+    ),
     CommandRouteSpec(name="schedule", handler="schedule", matcher="_match_schedule"),
     CommandRouteSpec(name="time", handler="tell_time", matcher="_match_time"),
     CommandRouteSpec(

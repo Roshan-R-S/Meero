@@ -1,0 +1,1413 @@
+{
+  "description": "Synthetic Windows acceptance set. Frozen before scoring. Exclude from training and tuning.",
+  "cases": [
+    {
+      "query": "Morning there Meero",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Good evening my friend",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Hello from my desk",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Hey assistant good afternoon",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Greetings on this sunny day",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Hi there friend",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Hello and welcome back",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Hey Meero greetings from my office",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Good morning from me",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Hi pal howdy",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Hello assistant nice to meet you",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Greetings little helper",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Hey there buddy",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Evening assistant",
+      "expected_intent": "greeting"
+    },
+    {
+      "query": "Catch you after lunch",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "See you tomorrow morning",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "Signing off for today",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "Goodnight Meero",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "Let us end the conversation",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "I have to leave now",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "Farewell assistant",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "Bye until tomorrow",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "I am heading out",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "Speak again another day",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "Time for me to go",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "That is all goodbye",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "See ya next week",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "Bye for the evening",
+      "expected_intent": "goodbye"
+    },
+    {
+      "query": "Thank you for the quick reply",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "I owe you thanks",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "Much obliged for your effort",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "Thanks for getting back to me",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "Thank you kindly Meero",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "My sincere thanks",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "So grateful for the assistance",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "You have my gratitude",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "Thanks a million friend",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "Thank you for sorting it out",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "Cheers for the help",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "Thanks for answering that",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "Thank you for checking",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "I am grateful for your help",
+      "expected_intent": "thanks"
+    },
+    {
+      "query": "Give us a silly joke",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "I need a good laugh",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Tell a short pun",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Do you know a funny story",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Share some comedy",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Can I hear a dad joke",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Cheer me up with humor",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Got a joke handy",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Make us laugh please",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Say a funny line",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Tell me a knock knock joke",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Can you crack a joke",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Any amusing one liners",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "Please tell us another joke",
+      "expected_intent": "jokes"
+    },
+    {
+      "query": "What is your actual name",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "How should I address you",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "What exactly are you Meero",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "Introduce yourself to us",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "Which assistant is this",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "Are you a robot or human",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "Can you identify yourself please",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "What do people call you",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "Give me your name please",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "What sort of AI are you",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "State your identity please",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "Who am I talking with",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "Which AI am I speaking to",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "Describe yourself briefly",
+      "expected_intent": "Identity"
+    },
+    {
+      "query": "What day of the week is today",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "Tell the time please",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "What is the time on the clock now",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "Can you read the time now",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "Show the date today",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "What month is it now",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "Which year are we in",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "Read the clock for me",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "What is our local time",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "Today's date please Meero",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "Tell me today's weekday",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "How late is it now",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "Please announce the hour",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "Give me the precise time",
+      "expected_intent": "datetime"
+    },
+    {
+      "query": "How have you been lately",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "How are you feeling today",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "Everything okay with you",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "How is your day going so far",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "What's new with you",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "How are you doing assistant",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "How are things on your side",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "Give me a status update on yourself",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "Feeling good today Meero",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "How is life treating you",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "What is up my friend",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "Are you doing okay",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "How has your day been",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "Are you all right today",
+      "expected_intent": "whatsup"
+    },
+    {
+      "query": "You made me laugh out loud",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "That really cracked me up",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "Ha ha good one",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "LOL that got me",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "I cannot stop giggling",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "That was so funny Meero",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "Hahaha what a joke",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "You are making me laugh",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "That was hilarious buddy",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "I am laughing so hard",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "You got a laugh out of me",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "What a funny punchline",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "Haha very amusing",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "That joke cracked me up",
+      "expected_intent": "haha"
+    },
+    {
+      "query": "Who programmed this assistant",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Name the author of your code",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Who was your original developer",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Whose creation are you",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Who made Meero possible",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Tell me your maker's name",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Which person designed you",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Who wrote the software behind you",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Name your programmer please",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Who developed this assistant",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Tell me who created Meero",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Who wrote your first line of code",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Who is the engineer behind you",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "Whose code powers you",
+      "expected_intent": "programmer"
+    },
+    {
+      "query": "That answer was stupid",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "You are an awful bot",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "What a useless assistant",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "You are really dumb today",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "That was idiotic",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "You are so annoying Meero",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "Your reply was rubbish",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "That was a terrible answer",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "You are no help at all",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "What a clueless bot",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "You are quite useless today",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "Your answer makes no sense",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "You are a silly idiot",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "You did a horrible job",
+      "expected_intent": "insult"
+    },
+    {
+      "query": "What are you processing right now",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "Are you busy with anything",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "What is keeping you occupied",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "Which task are you doing",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "What are you up to at the moment",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "Tell me your current activity",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "Are you working on a task",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "Doing anything interesting now",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "What is your current job right now",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "What have you been doing today",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "Are you running any tasks",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "What are you doing back there",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "What are you busy doing",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "Are you idle right now",
+      "expected_intent": "activity"
+    },
+    {
+      "query": "Wow what a result",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "That is absolutely superb",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "Fantastic news indeed",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "That is incredible",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "Oh wow amazing",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "Absolutely wonderful news",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "That sounds excellent",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "Brilliant result there",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "Spectacular stuff",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "What a great result",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "That is just awesome",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "Oh my goodness wow",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "That is really cool",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "How fantastic is that",
+      "expected_intent": "exclaim"
+    },
+    {
+      "query": "You are really clever",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "I think you are excellent",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "Great work on that Meero",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "You are such a helpful bot",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "I like the way you help",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "You did a brilliant job",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "You are impressive Meero",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "You are the best helper",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "You are such an amazing digital assistant",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "Very good work assistant",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "Your work is wonderful",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "You have done well today",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "I am impressed by you",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "You are pretty smart",
+      "expected_intent": "appreciate"
+    },
+    {
+      "query": "I loved our little chat",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "Talking with you was pleasant",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "I had fun chatting today",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "It was lovely talking with you",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "That was a nice chat",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "I enjoyed talking to you today",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "Pleasure chatting with you Meero",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "It was great speaking to you",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "I liked our conversation today",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "Nice to chat with you again",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "I enjoyed our discussion",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "That was a pleasant conversation",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "I had a good time talking",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "It was nice speaking with you",
+      "expected_intent": "nicetty"
+    },
+    {
+      "query": "No thanks please stop",
+      "expected_intent": "no"
+    },
+    {
+      "query": "I do not agree to that",
+      "expected_intent": "no"
+    },
+    {
+      "query": "No leave it alone",
+      "expected_intent": "no"
+    },
+    {
+      "query": "I decline your offer",
+      "expected_intent": "no"
+    },
+    {
+      "query": "Absolutely no way",
+      "expected_intent": "no"
+    },
+    {
+      "query": "No I changed my mind",
+      "expected_intent": "no"
+    },
+    {
+      "query": "Nope please cancel",
+      "expected_intent": "no"
+    },
+    {
+      "query": "I said no thanks",
+      "expected_intent": "no"
+    },
+    {
+      "query": "No not this time",
+      "expected_intent": "no"
+    },
+    {
+      "query": "Do not go ahead",
+      "expected_intent": "no"
+    },
+    {
+      "query": "I would prefer you didn't",
+      "expected_intent": "no"
+    },
+    {
+      "query": "No I refuse",
+      "expected_intent": "no"
+    },
+    {
+      "query": "Never mind cancel it",
+      "expected_intent": "no"
+    },
+    {
+      "query": "No please don't",
+      "expected_intent": "no"
+    },
+    {
+      "query": "I am very well thanks",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "I'm doing fine this morning",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "I feel great today",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "I have been doing really well lately",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "Things are good with me",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "I am all right today",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "I am feeling quite good",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "Everything is good on my side",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "I am great how about you",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "I'm fine thanks for asking",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "I'm feeling wonderful today",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "All is well with me",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "Doing pretty good myself",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "My day has been great",
+      "expected_intent": "greetreply"
+    },
+    {
+      "query": "When is your birthday Meero",
+      "expected_intent": "age"
+    },
+    {
+      "query": "How many years have passed since you were built",
+      "expected_intent": "age"
+    },
+    {
+      "query": "What year were you created",
+      "expected_intent": "age"
+    },
+    {
+      "query": "How old are you today",
+      "expected_intent": "age"
+    },
+    {
+      "query": "How long have you been around",
+      "expected_intent": "age"
+    },
+    {
+      "query": "When did you come into existence",
+      "expected_intent": "age"
+    },
+    {
+      "query": "Tell me your age please",
+      "expected_intent": "age"
+    },
+    {
+      "query": "What is your date of birth",
+      "expected_intent": "age"
+    },
+    {
+      "query": "When were you first launched",
+      "expected_intent": "age"
+    },
+    {
+      "query": "How many birthdays have you had",
+      "expected_intent": "age"
+    },
+    {
+      "query": "When did your life begin",
+      "expected_intent": "age"
+    },
+    {
+      "query": "What is your age in years",
+      "expected_intent": "age"
+    },
+    {
+      "query": "When were you born assistant",
+      "expected_intent": "age"
+    },
+    {
+      "query": "How old is Meero now",
+      "expected_intent": "age"
+    },
+    {
+      "query": "Show your supported actions",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "What can you help with today",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "List your available features",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "Do you have a command list",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "Explain what you can do",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "How can I use this assistant",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "Name your main abilities",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "What tasks can you handle for me",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "Which features do you offer",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "Show me how to use you",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "What types of commands work here",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "Tell us your capabilities",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "Give me a list of supported requests",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "How can you assist me today",
+      "expected_intent": "capabilities"
+    },
+    {
+      "query": "Compare two electric bicycles",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Explain lunar eclipses",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Write a poem about snow",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Summarize a gardening book",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Calculate mortgage interest",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Plan a weekend in Pune",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How do dolphins communicate",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Recommend a telescope",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Translate a paragraph to Korean",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Describe the water cycle",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Estimate the cost of a kitchen",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Find a recipe for pumpkin soup",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Suggest a hiking trail",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Explain quantum mechanics",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What makes metal rust",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How does a compass work",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Calculate a triangle area",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Write a cover letter",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Can birds recognize faces",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Describe the Amazon rainforest",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Plan a birthday party for my dog",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Who won the last world cup",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Suggest beginner piano lessons",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What is the capital of Brazil",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How can I improve my handwriting",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Teach me basic Spanish",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Where is Mount Fuji",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Recommend a winter jacket",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Explain the rules of chess",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Can you solve a sudoku",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Compare two camera lenses",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Draft an invitation to a wedding",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Suggest a name for a cafe",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Explain local train fares",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What is the population of Japan",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "List major rivers in Europe",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How are clouds formed",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Why do leaves turn red",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What are prime numbers",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How do bees find flowers",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Write a short mystery story",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How is chocolate made",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Estimate car fuel consumption",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Explain wireless charging",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Teach me a card trick",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Tell me about Roman architecture",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Suggest three dessert ideas",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What does this French sentence mean",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Where do penguins live",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Describe the history of pottery",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Calculate the speed of light in glass",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Give me feedback on my resume",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Explain plate tectonics",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Write a travel diary",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Why are sunsets orange",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Tell me about Impressionism",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Compare diesel and electric cars",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How long do elephants live",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Calculate the volume of a sphere",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Find good photography locations",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How old is the moon",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Who built the pyramids",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What is the date of the next solstice",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What time does my flight arrive",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How many people speak Hindi",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Can you list the planets",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Explain what an operating system does",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How are violins made",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "When did the Bronze Age begin",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What do owls eat",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Plan an outdoor wedding",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Translate good morning into Thai",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Write an essay on education",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What is the identity matrix",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Can you tell me a fact about mars",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Which foods contain fiber",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Compare two insurance plans",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What causes thunder",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How are paper clips made",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Please find the nearest museum",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Why is my bicycle squeaking",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Give me a tutorial on watercolor",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What are the advantages of trains",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Explain how a refrigerator works",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Where did jazz originate",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Compare student accommodation options",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Is there life on other planets",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Who wrote Pride and Prejudice",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Explain why time zones differ",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Describe an eclipse to a child",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Show how to tie a bow tie",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Create a menu for a picnic",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Can you measure room dimensions",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Suggest a gift for a teacher",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Tell me about the cotton industry",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How does composting work",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "What is the main export of Chile",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Which paint is good for wood",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "How many days are in a leap year",
+      "expected_intent": "__ood__"
+    },
+    {
+      "query": "Give me an example of irony",
+      "expected_intent": "__ood__"
+    }
+  ]
+}

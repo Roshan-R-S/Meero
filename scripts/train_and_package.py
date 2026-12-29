@@ -53,7 +53,6 @@ def compute_dataset_hash(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-import pickle
 import sys
 
 # Ensure project root is on sys.path so imports like `config` work when invoked from scripts/
@@ -136,35 +135,41 @@ def build_and_train(
     *,
     seed=42,
     return_metadata=False,
+    regularized=False,
+    tuning=None,
     training_cases_path=None,
 ):
     if not TF_AVAILABLE:
         raise RuntimeError("TensorFlow and Keras are required to run training")
 
     training_data = load_training_data(intents_path, training_cases_path)
-    texts = training_data["texts"]
-    labels = training_data["labels"]
+    unique = {}
+    for text, label in zip(training_data["texts"], training_data["labels"]):
+        key = " ".join(text.casefold().split())
+        if unique.setdefault(key, label) != label:
+            raise ValueError("Conflicting normalized training labels")
+    texts = list(unique)
+    labels = list(unique.values())
     dataset_hash = training_data["dataset_hash"]
 
     # Lazy import of Keras/TensorFlow-specific modules to allow dry-run without TF
-    from sklearn.model_selection import train_test_split
     from sklearn.preprocessing import LabelEncoder
-    from tensorflow.keras.callbacks import EarlyStopping
-    from tensorflow.keras.layers import Dense, Embedding, GlobalAveragePooling1D
+    from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
+    from tensorflow.keras.utils import set_random_seed
+
+    from scripts.intent_lab import split
+
+    set_random_seed(seed)
+    from tensorflow.keras.layers import Dense, Dropout, Embedding, GlobalAveragePooling1D
     from tensorflow.keras.models import Sequential
+    from tensorflow.keras.optimizers import Adam
 
     from ai.keras_compat import Tokenizer, pad_sequences, to_categorical
 
     maxlen = getattr(config, "NEURAL_NET_MAXLEN", 20)
     le = LabelEncoder()
     y_int = le.fit_transform(labels)
-    indices = np.arange(len(texts))
-    train_indices, validation_indices = train_test_split(
-        indices,
-        test_size=0.2,
-        random_state=seed,
-        stratify=y_int,
-    )
+    train_indices, validation_indices = split(texts, labels, training_cases_path, seed)
     split_hash = hashlib.sha256(
         json.dumps(
             {
@@ -176,62 +181,90 @@ def build_and_train(
         ).encode("utf-8")
     ).hexdigest()
 
+    settings = tuning or {}
+    vocab_limit = (
+        settings.get("vocab", 2000)
+        if regularized
+        else getattr(config, "NEURAL_NET_VOCAB_SIZE", 1000)
+    )
+
     def build_model(vocab_size, class_count):
         candidate = Sequential(
             [
                 Embedding(
                     input_dim=vocab_size,
-                    output_dim=getattr(config, "NEURAL_NET_EMBEDDING_DIM", 16),
-                    input_length=maxlen,
+                    output_dim=settings.get("embedding", 64)
+                    if regularized
+                    else getattr(config, "NEURAL_NET_EMBEDDING_DIM", 16),
+                    mask_zero=True,
                 ),
                 GlobalAveragePooling1D(),
+                *([Dropout(settings.get("dropout", 0.25))] if regularized else []),
                 Dense(getattr(config, "NEURAL_NET_HIDDEN_DIM", 64), activation="relu"),
                 Dense(class_count, activation="softmax"),
             ]
         )
-        candidate.compile(optimizer="adam", loss="categorical_crossentropy", metrics=["accuracy"])
+        candidate.compile(
+            optimizer=Adam(learning_rate=settings.get("rate", 0.002)) if regularized else "adam",
+            loss="categorical_crossentropy",
+            metrics=["accuracy"],
+        )
         return candidate
 
-    validation_tokenizer = Tokenizer(
-        num_words=getattr(config, "NEURAL_NET_VOCAB_SIZE", None), oov_token="<OOV>"
-    )
+    validation_tokenizer = Tokenizer(num_words=vocab_limit, oov_token="<OOV>")
     validation_tokenizer.fit_on_texts([texts[index] for index in train_indices])
     validation_x = pad_sequences(
         validation_tokenizer.texts_to_sequences(texts), maxlen=maxlen, truncating="post"
     )
     all_y = to_categorical(y_int)
     validation_vocab_size = min(
-        getattr(config, "NEURAL_NET_VOCAB_SIZE", 1000),
+        vocab_limit,
         len(validation_tokenizer.word_index) + 1,
     )
     validation_model = build_model(validation_vocab_size, all_y.shape[1])
     logger.info("Selecting epoch count: epochs=%s batch_size=%s seed=%s", epochs, batch_size, seed)
+
+    def weights(ids):
+        if not tuning:
+            return None
+        counts = np.bincount(ids)
+        return {i: len(ids) / (len(counts) * int(n)) for i, n in enumerate(counts)}
+
     history = validation_model.fit(
         validation_x[train_indices],
         all_y[train_indices],
+        class_weight=weights(y_int[train_indices]),
         validation_data=(validation_x[validation_indices], all_y[validation_indices]),
         epochs=epochs,
         batch_size=batch_size,
-        callbacks=[EarlyStopping(monitor="val_loss", patience=8, restore_best_weights=True)],
+        callbacks=[
+            ReduceLROnPlateau(patience=3, factor=0.5),
+            EarlyStopping(monitor="val_loss", patience=8, restore_best_weights=True),
+        ],
         verbose=2,
     )
     best_epoch = int(np.argmin(history.history["val_loss"])) + 1
 
-    tokenizer = Tokenizer(
-        num_words=getattr(config, "NEURAL_NET_VOCAB_SIZE", None), oov_token="<OOV>"
-    )
+    tokenizer = Tokenizer(num_words=vocab_limit, oov_token="<OOV>")
     tokenizer.fit_on_texts(texts)
     release_x = pad_sequences(tokenizer.texts_to_sequences(texts), maxlen=maxlen, truncating="post")
-    release_vocab_size = min(
-        getattr(config, "NEURAL_NET_VOCAB_SIZE", 1000), len(tokenizer.word_index) + 1
-    )
+    release_vocab_size = min(vocab_limit, len(tokenizer.word_index) + 1)
     model = build_model(release_vocab_size, all_y.shape[1])
     logger.info("Training release model on all data for %s epochs", best_epoch)
-    model.fit(release_x, all_y, epochs=best_epoch, batch_size=batch_size, verbose=2)
+    model.fit(
+        release_x,
+        all_y,
+        class_weight=weights(y_int),
+        epochs=best_epoch,
+        batch_size=batch_size,
+        verbose=2,
+    )
     metadata = {
         "seed": seed,
         "split_hash": split_hash,
         "best_epoch": best_epoch,
+        "regularized": regularized,
+        "tuning": tuning,
         "training_cases_hash": training_data["training_cases_hash"],
         "training_case_count": training_data["training_case_count"],
         "training_sample_count": len(texts),
@@ -244,17 +277,15 @@ def save_artifacts(model, tokenizer, label_encoder, version_tag, out_dir="models
     os.makedirs(out_dir, exist_ok=True)
     model_name = f"chat_model_{version_tag}.h5"
     model_path = os.path.join(out_dir, model_name)
-    tokenizer_path = os.path.join(out_dir, f"tokenizer_{version_tag}.pkl")
-    label_path = os.path.join(out_dir, f"label_encoder_{version_tag}.pkl")
+    tokenizer_path = os.path.join(out_dir, f"tokenizer_{version_tag}.json")
+    label_path = os.path.join(out_dir, f"label_encoder_{version_tag}.json")
 
     logger.info("Saving model to %s", model_path)
     model.save(model_path)
 
-    with open(tokenizer_path, "wb") as f:
-        pickle.dump(tokenizer, f)
+    from ai.model_metadata import save_metadata
 
-    with open(label_path, "wb") as f:
-        pickle.dump(label_encoder, f)
+    save_metadata(tokenizer, label_encoder, tokenizer_path, label_path)
 
     return model_path, tokenizer_path, label_path
 
@@ -278,14 +309,14 @@ def write_manifest_and_update_latest(
     manifest = {
         "version": version_tag,
         "model": "chat_model.h5",
-        "tokenizer": "tokenizer.pkl",
-        "label_encoder": "label_encoder.pkl",
+        "tokenizer": "tokenizer.json",
+        "label_encoder": "label_encoder.json",
         "versioned_artifacts": [
             os.path.basename(model_path),
             os.path.basename(tokenizer_path),
             os.path.basename(label_path),
         ],
-        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "git": git_short_hash(),
         "dataset_hash": dataset_hash,
         "source_dataset_hash": source_dataset_hash,
@@ -300,17 +331,31 @@ def write_manifest_and_update_latest(
         if teacher_models
         else [],
         "teacher_manifest": os.path.basename(teacher_manifest) if teacher_manifest else None,
-        "augmentation_provenance": "local_gguf_teachers" if teacher_models else "human_reviewed",
+        "augmentation_provenance": "local_gguf_teachers"
+        if teacher_models
+        else (
+            "synthetic_variants"
+            if training_cases_path
+            and any(
+                "family" in row
+                for row in json.loads(pathlib.Path(training_cases_path).read_text("utf8")).get(
+                    "cases", []
+                )
+            )
+            else "human_reviewed"
+        ),
         "seed": (training_metadata or {}).get("seed", 42),
         "split_hash": (training_metadata or {}).get("split_hash"),
         "best_epoch": (training_metadata or {}).get("best_epoch"),
+        "tuning": (training_metadata or {}).get("tuning"),
+        "regularized": (training_metadata or {}).get("regularized", False),
         "runtime_threshold": getattr(config, "NEURAL_NET_CONFIDENCE_THRESHOLD", 0.8),
     }
 
     # Update canonical filenames so the app can load `models/chat_model.h5` etc.
     canonical_model = os.path.join(out_dir, "chat_model.h5")
-    canonical_tokenizer = os.path.join(out_dir, "tokenizer.pkl")
-    canonical_label = os.path.join(out_dir, "label_encoder.pkl")
+    canonical_tokenizer = os.path.join(out_dir, "tokenizer.json")
+    canonical_label = os.path.join(out_dir, "label_encoder.json")
 
     # Use atomic replace where possible
     shutil.copyfile(model_path, canonical_model)
@@ -328,6 +373,16 @@ def write_manifest_and_update_latest(
             canonical_label,
         )
     }
+    from core.release_manifest import build_manifest
+
+    manifest.update(
+        build_manifest(
+            [canonical_model, canonical_tokenizer, canonical_label], application_version=version_tag
+        )
+    )
+    manifest["maxlen"] = config.NEURAL_NET_MAXLEN
+    for artifact, role in zip(manifest["artifacts"], ("model", "tokenizer", "label_encoder")):
+        artifact["role"] = role
     manifest_path = os.path.join(out_dir, "manifest.json")
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
@@ -359,6 +414,8 @@ def upload_to_s3(paths):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--v4-setting")
+    parser.add_argument("--regularized", action="store_true")
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--version", type=str, default=None)
@@ -404,7 +461,7 @@ def main():
         action="store_true",
         help="Validate credentials and repo access without training or uploading",
     )
-    parser.add_argument("--out-dir", type=str, default="models")
+    parser.add_argument("--out-dir", type=str, default="build/candidates/neural")
     parser.add_argument(
         "--training-cases",
         type=str,
@@ -496,9 +553,18 @@ def main():
         logger.info("Teacher-augmented dataset written to %s", training_dataset_path)
         logger.info("Teacher augmentation manifest written to %s", teacher_manifest_path)
 
+    tuning = None
+    if args.v4_setting:
+        from scripts.compare_intents import grid
+
+        if args.v4_setting not in grid():
+            parser.error("Unknown V4 configuration")
+        tuning = grid()[args.v4_setting]
     model, tokenizer, le, dataset_hash, training_metadata = build_and_train(
         training_dataset_path,
         epochs=args.epochs,
+        regularized=args.regularized or bool(args.v4_setting),
+        tuning=tuning,
         batch_size=args.batch,
         seed=args.seed,
         return_metadata=True,

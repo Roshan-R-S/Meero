@@ -13,7 +13,9 @@ vi.mock("./api", () => ({
   getSettings: vi.fn(),
   saveSettings: vi.fn(),
   sendCommand: vi.fn(),
+  streamCommand: undefined,
   getModelStatus: vi.fn(),
+  getGovernanceSummary: vi.fn(() => Promise.resolve(null)),
   sendVoiceCommand: vi.fn(),
 }));
 
@@ -288,11 +290,11 @@ describe("App typed fallback", () => {
       voice_rate: 1,
       voice_pitch: 1,
       mic_enabled: true,
-      text_output_enabled: true,
       show_history: true,
       text_input_enabled: true,
       local_voice_enabled: true,
       browser_speech_fallback_enabled: false,
+      ai_fallback_mode: "full",
       theme: "meero",
     });
   });
@@ -331,7 +333,7 @@ describe("App typed fallback", () => {
     expect(getHealth).toHaveBeenCalledTimes(1);
   });
 
-  test("copies and clears conversation history", async () => {
+  test("clears conversation history", async () => {
     await renderApp();
     await finishBoot();
 
@@ -344,13 +346,6 @@ describe("App typed fallback", () => {
       fireEvent.click(screen.getByLabelText("Send command"));
       await Promise.resolve();
     });
-
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText(/Copy assistant response/i));
-      await Promise.resolve();
-    });
-
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Done.");
 
     await act(async () => {
       fireEvent.click(screen.getByLabelText("Clear conversation history"));

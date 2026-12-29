@@ -22,6 +22,7 @@ const joinSamples = (chunks) => {
  */
 export default function useLocalWakeWord({ enabled, onWake, intervalMs = 1000 }) {
   const wakeRef = useRef(onWake);
+  const lastWake = useRef(0);
   useEffect(() => { wakeRef.current = onWake; }, [onWake]);
 
   useEffect(() => {
@@ -80,7 +81,8 @@ export default function useLocalWakeWord({ enabled, onWake, intervalMs = 1000 })
           const wav = encodeWav(resample(snapshot, context.sampleRate, TARGET_SAMPLE_RATE), TARGET_SAMPLE_RATE);
           void detectLocalWakeWord(wav, { signal: requestController.signal })
             .then((result) => {
-              if (disposed || !result?.detected) return;
+              if (disposed || !result?.detected || Date.now() - lastWake.current < 2000) return;
+              lastWake.current = Date.now();
               cleanup();
               wakeRef.current?.();
             })

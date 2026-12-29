@@ -101,8 +101,10 @@ class AIOrchestrator:
             response_collector = self.response_collector_factory()
             actions = self.actions_factory(response_collector)
             route_match = actions.match_route(context.routing_text)
+            risk_tier = route_match.capability.risk_tier if route_match is not None else "low"
             safety = self.safety_policy.evaluate(context, actions, route_match)
             if not safety.allowed:
+                policy_decision = safety.reason or safety.action_status
                 trace.add("safety", safety.action_status, reason=safety.reason)
                 outcome = self.outcome_builder.build(
                     safety.response,
@@ -110,10 +112,17 @@ class AIOrchestrator:
                     sentiment="negative" if safety.action_status == "denied" else "neutral",
                     pending_command=safety.pending_command,
                     suggested_action=safety.suggested_action,
-                    metadata={"engine": "actions", "fallback_reason": safety.reason},
+                    metadata={
+                        "engine": "actions",
+                        "fallback_reason": safety.reason,
+                        "risk_tier": risk_tier,
+                        "policy_decision": policy_decision,
+                        **({"command_id": command_id} if command_id else {}),
+                    },
                     trace=trace,
                 )
                 return outcome
+            policy_decision = "allowed"
 
             trace.add("safety", "allowed")
             actions_started = time.perf_counter()
@@ -232,6 +241,8 @@ class AIOrchestrator:
 
             final_response = response_collector.get_response() or "Done."
             self._append_conversation(append_conversation_fn, context.raw_text, final_response)
+            metadata.setdefault("risk_tier", risk_tier)
+            metadata.setdefault("policy_decision", policy_decision or action_status)
             outcome = self.outcome_builder.build(
                 final_response,
                 action_status,
@@ -255,6 +266,7 @@ class AIOrchestrator:
             latency_ms = (time.perf_counter() - started) * 1000
             if outcome is not None:
                 outcome.metadata["latency_ms"] = latency_ms
+                tool_calls = outcome.metadata.get("tool_calls")
                 log_audit_event(
                     command=query,
                     action_status=outcome.action_status,
@@ -265,6 +277,12 @@ class AIOrchestrator:
                     intent=outcome.metadata.get("intent"),
                     latency_ms=latency_ms,
                     confirmation_phrase=context.confirmation_phrase,
+                    risk_tier=outcome.metadata.get("risk_tier"),
+                    policy_decision=outcome.metadata.get("policy_decision"),
+                    model_id=outcome.metadata.get("model_id"),
+                    tool_calls_attempted=list(tool_calls) if isinstance(tool_calls, list) else None,
+                    guardrail_flags=outcome.metadata.get("guardrail_flags"),
+                    command_id=outcome.metadata.get("command_id") or command_id,
                 )
 
     @staticmethod

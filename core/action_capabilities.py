@@ -32,6 +32,14 @@ class ActionCapabilitySpec:
     model_exposed: bool = False
     retry_policy: RetryPolicy = RetryPolicy.RETRY_ONCE
 
+    @property
+    def risk_tier(self) -> str:
+        if self.effect in {EffectClass.PURE_LOCAL_READ, EffectClass.NETWORK_READ}:
+            return "low"
+        if self.effect in {EffectClass.BROWSER_NAVIGATION, EffectClass.LOCAL_PERSISTENT_EFFECT}:
+            return "medium"
+        return "high"
+
 
 ACTION_CAPABILITIES: dict[str, ActionCapabilitySpec] = {
     "pure_read": ActionCapabilitySpec("pure_read", EffectClass.PURE_LOCAL_READ),

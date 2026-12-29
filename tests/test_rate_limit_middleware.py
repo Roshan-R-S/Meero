@@ -7,6 +7,12 @@ from fastapi import HTTPException
 from backend.middleware import rate_limit
 
 
+@pytest.fixture(autouse=True)
+def redis_mode(monkeypatch):
+    monkeypatch.setattr(rate_limit.config, "RATE_LIMIT_BACKEND", "redis")
+    monkeypatch.setattr(rate_limit, "local_limiter", None)
+
+
 def run(coroutine):
     return asyncio.run(coroutine)
 

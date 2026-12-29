@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { sendCommand } from "../api";
+import { sendCommand, streamCommand } from "../api";
 import {
   playConfirmationRequired,
   playError,
@@ -101,21 +101,62 @@ export default function useConversationController({ addMessages, setState, speak
 
     setState("processing");
     playProcessing();
+    setStreamingResponse("Thinking...");
 
-    let data;
+    let data = null;
+    let streamedDelta = false;
     try {
-      data = options ? await sendCommand(userText, options) : await sendCommand(userText);
+      if (typeof streamCommand === "function") {
+        let finalPayload = null;
+        await streamCommand(userText, options || {}, (event) => {
+          if (event.type === "text_delta" && event.text) {
+            if (!streamedDelta) {
+              streamedDelta = true;
+              setStreamingResponse(event.text);
+            } else {
+              setStreamingResponse((prev) => prev + event.text);
+            }
+          } else if (event.type === "text_final") {
+            finalPayload = event;
+          }
+        });
+        data = finalPayload;
+      } else {
+        data = options ? await sendCommand(userText, options) : await sendCommand(userText);
+      }
+      if (!data) {
+        data = options ? await sendCommand(userText, options) : await sendCommand(userText);
+      }
     } catch (error) {
-      const message = commandErrorMessage(error);
-      playError();
-      setStatusNotice(message);
-      setState("idle");
-      addMessages([
-        { role: "user", text: userText },
-        { role: "assistant", text: message },
-      ]);
-      return;
+      if (error?.status === 404 || error?.status === 405) {
+        try {
+          data = options ? await sendCommand(userText, options) : await sendCommand(userText);
+        } catch (fallbackError) {
+          setStreamingResponse("");
+          const message = commandErrorMessage(fallbackError);
+          playError();
+          setStatusNotice(message);
+          setState("idle");
+          addMessages([
+            { role: "user", text: userText },
+            { role: "assistant", text: message },
+          ]);
+          return;
+        }
+      } else {
+        setStreamingResponse("");
+        const message = commandErrorMessage(error);
+        playError();
+        setStatusNotice(message);
+        setState("idle");
+        addMessages([
+          { role: "user", text: userText },
+          { role: "assistant", text: message },
+        ]);
+        return;
+      }
     }
+    setStreamingResponse("");
     if (data.metadata) setLastMetadata(data.metadata);
     if (data.action_status === "confirmation_required" && data.approval_token) {
       setPendingApprovalToken(data.approval_token);
@@ -134,6 +175,8 @@ export default function useConversationController({ addMessages, setState, speak
         role: "assistant",
         text: data.response,
         suggestedAction: data.suggested_action || null,
+        citations: Array.isArray(data.metadata?.citations) ? data.metadata.citations : [],
+        streamed: streamedDelta,
       },
     ]);
     speakRef.current?.(data.response);
@@ -176,6 +219,7 @@ export default function useConversationController({ addMessages, setState, speak
         role: "assistant",
         text: data.response,
         suggestedAction: data.suggested_action || null,
+        citations: Array.isArray(data.metadata?.citations) ? data.metadata.citations : [],
       },
     ]);
     if (!data.streaming) setState(data.audio_base64 ? "speaking" : "idle");

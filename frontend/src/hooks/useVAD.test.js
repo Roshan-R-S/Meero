@@ -33,8 +33,7 @@ import useVAD, { VAD_FRAME_SAMPLES } from "./useVAD";
 const makeSession = (outputProb = 0.85) => ({
   run: vi.fn().mockResolvedValue({
     output: { data: [outputProb] },
-    hn: { data: new Float32Array(2 * 1 * 64) },
-    cn: { data: new Float32Array(2 * 1 * 64) },
+    stateN: { data: new Float32Array(256) },
   }),
 });
 
@@ -45,7 +44,7 @@ const makeSamples = (count = VAD_FRAME_SAMPLES) => new Float32Array(count).fill(
 describe("useVAD", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.Tensor.mockImplementation((type, data, shape) => ({ type, data, shape }));
+    mocks.Tensor.mockImplementation(function (type, data, shape) { return { type, data, shape }; });
   });
 
   afterEach(() => {
@@ -104,6 +103,11 @@ describe("useVAD", () => {
 
     expect(onFrame).toHaveBeenCalledOnce();
     expect(onFrame).toHaveBeenCalledWith(expect.any(Float32Array), expect.closeTo(0.92, 2));
+    expect(session.run).toHaveBeenCalledWith({
+      input: expect.objectContaining({ shape: [1, 576] }),
+      state: expect.objectContaining({ shape: [2, 1, 128] }),
+      sr: expect.objectContaining({ shape: [] }),
+    });
     expect(avgProb).toBeCloseTo(0.92, 2);
   });
 

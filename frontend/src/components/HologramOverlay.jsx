@@ -38,7 +38,7 @@ const HologramOverlay = ({ lastMetadata = null }) => {
 
       {/* System Status Ticker (Bottom-Center) */}
       <div
-        className="absolute bottom-6 left-1/2 -translate-x-1/2 font-mono text-[9px] tracking-widest uppercase transition-all duration-500 text-center"
+        className="absolute bottom-2 left-1/2 -translate-x-1/2 font-mono text-[9px] tracking-widest uppercase transition-all duration-500 text-center"
         style={{ color: theme.css["--th-text-dim"] }}
       >
         {tickerLines[tickerIndex]}

@@ -70,8 +70,11 @@ class FactStore:
         value: str,
         provenance: str = "user",
         confidence: float = 1.0,
+        approved: bool = False,
     ) -> Fact:
         self._validate(session_id, key, value)
+        if provenance == "llm_inferred" and not approved:
+            raise ValueError("inferred_fact_requires_approval")
         if not 0 <= confidence <= 1:
             raise ValueError("invalid_fact_confidence")
         now = time.time()

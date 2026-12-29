@@ -6,7 +6,7 @@ export default function AssistantOrb({ state, sentiment, micEnergyLevel = 0 }) {
   const { theme } = useTheme();
 
   return (
-    <div className="relative flex items-center justify-center w-[340px] h-[340px] sm:w-[400px] sm:h-[400px] select-none">
+    <div className="relative flex items-center justify-center w-[min(100%,42dvh,340px)] aspect-square sm:w-[min(100%,50dvh,400px)] select-none">
       {/* Concentric Orbiting HUD Rings directly aligned with the Orb */}
       <svg
         className="absolute inset-0 w-full h-full opacity-40 pointer-events-none"

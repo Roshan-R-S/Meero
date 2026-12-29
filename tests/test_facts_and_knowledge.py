@@ -51,10 +51,30 @@ def test_document_index_updates_changed_files_and_removes_deleted_files(tmp_path
     assert retriever.search("beta") == []
 
 
-def test_document_index_skips_binary_and_symlink_escape(tmp_path):
+def test_document_index_skips_binary(tmp_path):
     docs = tmp_path / "docs"
     docs.mkdir()
     (docs / "binary.txt").write_bytes(b"secret\x00binary")
+    retriever = LocalDocumentRetriever([str(docs)], db_path=tmp_path / "index.db")
+    assert retriever.search("secret") == []
+
+
+def test_windows_document_index_prunes_junctions(tmp_path):
+    winapi = pytest.importorskip("_winapi")
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.md").write_text("escaped reference token", encoding="utf8")
+    (docs / "local.md").write_text("local reference token", encoding="utf8")
+    winapi.CreateJunction(str(outside), str(docs / "escape"))
+    retriever = LocalDocumentRetriever([str(docs)], db_path=tmp_path / "index.db")
+    assert [r.source for r in retriever.search("reference")] == ["local.md"]
+
+
+def test_document_index_skips_symlink_escape(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
     outside = tmp_path / "outside.md"
     outside.write_text("escaped reference token", encoding="utf-8")
     link = docs / "escape.md"

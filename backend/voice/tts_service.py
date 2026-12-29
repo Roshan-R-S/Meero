@@ -7,7 +7,6 @@ import concurrent.futures
 import io
 import logging
 import os
-import pickle
 import shutil
 import subprocess
 import tempfile
@@ -155,7 +154,9 @@ class TTSService:
         status_str = "idle"
 
         if self.provider == "xtts":
-            if self._xtts_model is not None and self._xtts_latents is not None:
+            if getattr(self, "_worker_ready", False) or (
+                self._xtts_model is not None and self._xtts_latents is not None
+            ):
                 is_ready = True
                 status_str = "ready"
             elif self._warmup_loading:
@@ -341,33 +342,11 @@ class TTSService:
                 raise TTSUnavailableError(f"Failed loading XTTS model: {exc}") from exc
 
     def _get_xtts_latents(self, model, valid_refs):
-        key = tuple(valid_refs)
-        if self._xtts_latents is not None and self._xtts_latents_key == key:
-            return self._xtts_latents
-
-        latents_cache_path = os.path.join(
-            getattr(config, "LOCAL_TTS_DIR", "models/local-tts"),
-            "latents_cache.pkl",
-        )
-
+        # Keep biometric conditioning data in this worker only.
+        key = tuple((path, os.stat(path).st_mtime_ns) for path in valid_refs)
         with self._model_lock:
             if self._xtts_latents is not None and self._xtts_latents_key == key:
                 return self._xtts_latents
-
-            if os.path.exists(latents_cache_path) and valid_refs:
-                try:
-                    cache_mtime = os.path.getmtime(latents_cache_path)
-                    refs_mtime = max(os.path.getmtime(r) for r in valid_refs if os.path.exists(r))
-                    if cache_mtime > refs_mtime:
-                        with open(latents_cache_path, "rb") as f:
-                            self._xtts_latents = pickle.load(f)
-                            self._xtts_latents_key = key
-                            logger.info(
-                                "Loaded XTTS latents from disk cache: %s", latents_cache_path
-                            )
-                            return self._xtts_latents
-                except Exception as exc:
-                    logger.warning("Failed loading XTTS latents cache: %s", exc)
 
             trimmed_refs = []
             temp_files = []
@@ -392,13 +371,6 @@ class TTSService:
                         self._xtts_latents = res
                         self._xtts_latents_key = key
                         logger.info("XTTS speaker conditioning latents cached successfully.")
-                        try:
-                            os.makedirs(os.path.dirname(latents_cache_path), exist_ok=True)
-                            with open(latents_cache_path, "wb") as f:
-                                pickle.dump(self._xtts_latents, f)
-                            logger.info("Saved XTTS latents to disk cache: %s", latents_cache_path)
-                        except Exception as exc:
-                            logger.warning("Failed writing XTTS latents cache: %s", exc)
             except Exception:
                 pass
             finally:

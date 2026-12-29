@@ -93,7 +93,6 @@
         "Thanks",
         "Thank you",
         "Good job",
-        "Well done",
         "Thanks",
         "Thank you",
         "Much appreciated",
@@ -110,11 +109,7 @@
         "Good job?",
         "Please good job",
         "Good job, please",
-        "good job",
-        "Well done?",
-        "Please well done",
-        "Well done, please",
-        "well done"
+        "good job"
       ],
       "responses": [
         "You are quite welcome, sir.",

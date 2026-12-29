@@ -25,6 +25,7 @@ import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,6 +51,8 @@ def sha256_file(path: Path) -> str:
 def safe_extract(archive_path: Path, destination: Path) -> None:
     root = destination.resolve()
     with zipfile.ZipFile(archive_path) as archive:
+        if sum(entry.file_size for entry in archive.infolist()) > 12 * 1024**3:
+            raise ValueError("Archive exceeds extraction limit")
         for member in archive.infolist():
             target = (destination / member.filename).resolve()
             if target != root and root not in target.parents:
@@ -62,15 +65,39 @@ def download(url: str, destination: Path, expected_sha256: str, extract_zip: boo
     with tempfile.TemporaryDirectory(prefix="meero-model-") as temp_name:
         temp_dir = Path(temp_name)
         downloaded = temp_dir / "download"
-        print(f"Downloading {url} ...")
-        urllib.request.urlretrieve(url, downloaded)
-        actual = sha256_file(downloaded)
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or len(expected_sha256) != 64
+        ):
+            raise ValueError("An HTTPS origin and pinned SHA-256 digest are required")
 
-        if expected_sha256 == "REPLACE_WITH_ACTUAL_SHA256_AFTER_FIRST_DOWNLOAD":
-            print(f"SHA-256 of downloaded file: {actual}")
-            print("Update SILERO_VAD_SHA256 in scripts/download_models.py with the above hash.")
-        elif actual.lower() != expected_sha256.lower():
-            raise RuntimeError(f"Checksum mismatch: expected {expected_sha256}, got {actual}")
+        class VerifiedRedirects(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                next_url = urlsplit(newurl)
+                allowed = {parsed.netloc}
+                if parsed.hostname == "github.com":
+                    allowed.update(
+                        {"raw.githubusercontent.com", "release-assets.githubusercontent.com"}
+                    )
+                if next_url.scheme != "https" or next_url.netloc not in allowed:
+                    raise ValueError("Unapproved download redirect")
+                return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+        with (
+            urllib.request.build_opener(VerifiedRedirects()).open(url, timeout=30) as response,
+            downloaded.open("wb") as output,
+        ):
+            while chunk := response.read(1024 * 1024):
+                if output.tell() + len(chunk) > 8 * 1024**3:
+                    raise ValueError("Download exceeds model size limit")
+                output.write(chunk)
+        actual = sha256_file(downloaded)
+        if actual.lower() != expected_sha256.lower():
+            raise RuntimeError("Model checksum mismatch")
 
         staging = destination.with_name(f"{destination.name}.tmp")
         if staging.exists():
@@ -92,6 +119,8 @@ def download_silero_vad() -> None:
     if SILERO_VAD_DEST.exists():
         print(f"Silero VAD model already present at {SILERO_VAD_DEST}")
         actual = sha256_file(SILERO_VAD_DEST)
+        if actual != SILERO_VAD_SHA256:
+            raise RuntimeError("Existing Silero model checksum mismatch")
         print(f"  SHA-256: {actual}")
         return
     download(SILERO_VAD_URL, SILERO_VAD_DEST, SILERO_VAD_SHA256, extract_zip=False)

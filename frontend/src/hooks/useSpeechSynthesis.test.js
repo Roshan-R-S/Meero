@@ -16,7 +16,7 @@ describe("useSpeechSynthesis", () => {
     window.speechSynthesis = {
       speaking: false,
       cancel: vi.fn(),
-      getVoices: vi.fn(() => []),
+      getVoices: vi.fn(() => [{lang:"en-US",localService:true}]),
       speak: vi.fn((utterance) => {
         spokenUtterance = utterance;
       }),
@@ -45,5 +45,35 @@ describe("useSpeechSynthesis", () => {
     expect(setState).toHaveBeenCalledWith("speaking");
     expect(setState).toHaveBeenCalledWith("idle");
     expect(restartRecognition).toHaveBeenCalledOnce();
+  });
+
+  test("never sends local replies to a remote browser voice", async () => {
+    window.speechSynthesis.getVoices.mockReturnValue([{lang:"en-US",localService:false,default:true}]);
+    vi.stubGlobal("fetch",vi.fn().mockRejectedValue(new Error("offline")));
+    const { result } = renderHook(() => useSpeechSynthesis(vi.fn(),vi.fn(),{},true));
+    await act(async () => { result.current.speak("Private."); });
+    expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  test("falls back immediately to browser speech when local synthesis stream fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("tts offline")),
+    );
+    const setState = vi.fn();
+    const { result } = renderHook(() =>
+      useSpeechSynthesis(setState, vi.fn(), {}, true),
+    );
+
+    await act(async () => {
+      result.current.speak("Hello there.");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(window.speechSynthesis.speak).toHaveBeenCalledTimes(1);
+    expect(spokenUtterance?.text).toBe("Hello there.");
+    vi.unstubAllGlobals();
   });
 });

@@ -7,11 +7,11 @@ export default function useHealthSettings({ wakeWordEnabled, setWakeWordEnabled,
   const [voiceRate, setVoiceRate] = useState(1);
   const [voicePitch, setVoicePitch] = useState(1);
   const [micEnabled, setMicEnabled] = useState(true);
-  const [textOutputEnabled, setTextOutputEnabled] = useState(true);
   const [showHistory, setShowHistory] = useState(false);
   const [textInputEnabled, setTextInputEnabled] = useState(true);
   const [localVoiceEnabled, setLocalVoiceEnabled] = useState(true);
   const [browserSpeechFallbackEnabled, setBrowserSpeechFallbackEnabled] = useState(false);
+  const [aiFallbackMode, setAiFallbackMode] = useState("full");
   const [apiHealth, setApiHealth] = useState(null);
   const [lastHealthCheckedAt, setLastHealthCheckedAt] = useState(null);
 
@@ -38,12 +38,14 @@ export default function useHealthSettings({ wakeWordEnabled, setWakeWordEnabled,
       if (typeof settings.voice_rate === "number") setVoiceRate(settings.voice_rate);
       if (typeof settings.voice_pitch === "number") setVoicePitch(settings.voice_pitch);
       if (typeof settings.mic_enabled === "boolean") setMicEnabled(settings.mic_enabled);
-      if (typeof settings.text_output_enabled === "boolean") setTextOutputEnabled(settings.text_output_enabled);
       if (typeof settings.show_history === "boolean") setShowHistory(settings.show_history);
       if (typeof settings.text_input_enabled === "boolean") setTextInputEnabled(settings.text_input_enabled);
       if (typeof settings.local_voice_enabled === "boolean") setLocalVoiceEnabled(settings.local_voice_enabled);
       if (typeof settings.browser_speech_fallback_enabled === "boolean") {
         setBrowserSpeechFallbackEnabled(settings.browser_speech_fallback_enabled);
+      }
+      if (typeof settings.ai_fallback_mode === "string") {
+        setAiFallbackMode(settings.ai_fallback_mode);
       }
     };
     loadStatus();
@@ -58,16 +60,16 @@ export default function useHealthSettings({ wakeWordEnabled, setWakeWordEnabled,
       voice_rate: voiceRate,
       voice_pitch: voicePitch,
       mic_enabled: micEnabled,
-      text_output_enabled: textOutputEnabled,
       show_history: showHistory,
       text_input_enabled: textInputEnabled,
       local_voice_enabled: localVoiceEnabled,
       browser_speech_fallback_enabled: browserSpeechFallbackEnabled,
+      ai_fallback_mode: aiFallbackMode,
       ...(themeName ? { theme: themeName } : {}),
       ...overrides,
     };
     return saveSettings(payload);
-  }, [wakeWordEnabled, voiceRate, voicePitch, micEnabled, textOutputEnabled, showHistory, textInputEnabled, localVoiceEnabled, browserSpeechFallbackEnabled, themeName]);
+  }, [wakeWordEnabled, voiceRate, voicePitch, micEnabled, showHistory, textInputEnabled, localVoiceEnabled, browserSpeechFallbackEnabled, aiFallbackMode, themeName]);
 
   return {
     apiHealth,
@@ -80,8 +82,6 @@ export default function useHealthSettings({ wakeWordEnabled, setWakeWordEnabled,
     setVoiceRate,
     micEnabled,
     setMicEnabled,
-    textOutputEnabled,
-    setTextOutputEnabled,
     showHistory,
     setShowHistory,
     textInputEnabled,
@@ -90,5 +90,7 @@ export default function useHealthSettings({ wakeWordEnabled, setWakeWordEnabled,
     setLocalVoiceEnabled,
     browserSpeechFallbackEnabled,
     setBrowserSpeechFallbackEnabled,
+    aiFallbackMode,
+    setAiFallbackMode,
   };
 }

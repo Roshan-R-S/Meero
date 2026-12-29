@@ -1,28 +1,39 @@
 import json
 import logging
-import pickle
 import random
 
 import numpy as np
 
 import config
-from ai.keras_compat import load_model_compat, pad_sequences
+from ai.desktop_intent import DesktopIntent, eligible
 
 logger = logging.getLogger(__name__)
 
 
 class NeuralNet:
     def __init__(self):
+        self.desktop = None
+        if config.NEURAL_BACKEND == "onnx":
+            self.desktop = DesktopIntent(
+                config.MODEL_FILE, config.TOKENIZER_FILE, config.LABEL_ENCODER_FILE
+            )
+            self.intents_data = self._load_intents(config.INTENTS_FILE)
+            return
+        from ai.model_metadata import load_metadata
+
+        self.tokenizer, self.label_encoder = load_metadata(
+            config.TOKENIZER_FILE, config.LABEL_ENCODER_FILE
+        )
         self.model = self._load_model(config.MODEL_FILE)
-        self.tokenizer = self._load_pickle(config.TOKENIZER_FILE, "tokenizer")
-        self.label_encoder = self._load_pickle(config.LABEL_ENCODER_FILE, "label encoder")
+        if self.model is None or self.model.output_shape[-1] != len(self.label_encoder.classes_):
+            raise ValueError("Model and label mapping do not match")
         self.intents_data = self._load_intents(config.INTENTS_FILE)
         self._warmup_model()
 
     def _warmup_model(self):
         if self.model:
             try:
-                dummy = pad_sequences([[0]], maxlen=getattr(config, "NEURAL_NET_MAXLEN", 20))
+                dummy = np.ones((1, config.NEURAL_NET_MAXLEN), dtype=np.int32)
                 self.model.predict(dummy, verbose=0)
                 logger.info("Neural net graph pre-compiled.")
             except Exception:
@@ -31,18 +42,11 @@ class NeuralNet:
     @staticmethod
     def _load_model(model_path):
         try:
+            from ai.keras_compat import load_model_compat
+
             return load_model_compat(model_path)
         except Exception:
             logger.exception("Failed to load neural model from %s", model_path)
-            return None
-
-    @staticmethod
-    def _load_pickle(path, label):
-        try:
-            with open(path, "rb") as file_handle:
-                return pickle.load(file_handle)
-        except Exception:
-            logger.exception("Failed to load %s from %s", label, path)
             return None
 
     @staticmethod
@@ -64,6 +68,20 @@ class NeuralNet:
         if not query or query == "None":
             return None, 0.0, None
 
+        if self.desktop:
+            enc = self.desktop.encoder
+            ids = enc.encode([query])
+            scores = self.desktop.scores(ids)[0]
+            if not eligible(scores, ids, enc.oov):
+                return None, 0.0, None
+            idx = int(scores.argmax())
+            tag = enc.labels[idx]
+            for item in self.intents_data.get("intents", []):
+                if item.get("tag") == tag:
+                    return random.choice(item.get("responses") or [None]), float(scores[idx]), tag
+            return None, 0.0, None
+        from ai.keras_compat import pad_sequences
+
         if not self.model or not self.tokenizer or not self.label_encoder:
             return None, 0.0, None
 
@@ -81,6 +99,10 @@ class NeuralNet:
         except Exception:
             return None, 0.0, None
 
+        if not eligible(
+            result[0], padded_sequences, self.tokenizer.word_index.get(self.tokenizer.oov_token, 1)
+        ):
+            return None, 0.0, None
         max_prob = float(np.max(result))
         predicted_idx = int(np.argmax(result))
 

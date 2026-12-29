@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 const mockDefaultRoutes = async (page, state = {}) => {
@@ -86,9 +87,9 @@ test('typed command flow records history and can clear it', async ({ page }) => 
   await expect(page.getByText('what time is it')).toHaveCount(0);
 });
 
-test('subtitle bar shows responses when history is hidden and respects toggle', async ({ page }) => {
+test('comm log stays hidden by default and toggles via settings', async ({ page }) => {
   await mockDefaultRoutes(page, {
-    initialSettings: { show_history: false, text_output_enabled: true },
+    initialSettings: { show_history: false },
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
 
@@ -96,16 +97,17 @@ test('subtitle bar shows responses when history is hidden and respects toggle', 
   await page.getByLabel('Type command').fill('what time is it');
   await page.getByLabel('Send command').click();
 
-  const subtitle = page.getByTestId('subtitle-bar');
-  await expect(subtitle).toBeVisible();
-  await expect(subtitle).toContainText('what time is it');
-  await expect(subtitle).toContainText('Mock response.');
+  await expect(page.getByTestId('subtitle-bar')).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Conversation history' })).toHaveCount(0);
 
   await page.getByLabel('Open settings').click();
-  await page.getByText('Text Output (Subtitles)').click();
+  await page.getByText('Show Comm Log (History)').click();
   await page.getByLabel('Close settings').click();
 
-  await expect(page.getByTestId('subtitle-bar')).toHaveCount(0);
+  const history = page.getByRole('complementary', { name: 'Conversation history' });
+  await expect(history).toBeVisible();
+  await expect(history).toContainText('what time is it');
+  await expect(history).toContainText('Mock response.');
 });
 
 test('pending actions require an explicit confirmation', async ({ page }) => {
@@ -222,8 +224,11 @@ test('local voice streaming renders partial text and confirmation card', async (
         const processor = {
           onaudioprocess: null,
           connect: () => {
+            window.mockAudioFrames = 0;
             timer = setInterval(() => {
-              processor.onaudioprocess?.({
+              if (!processor.onaudioprocess) return;
+              window.mockAudioFrames += 1;
+              processor.onaudioprocess({
                 inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.05) },
               });
             }, 25);
@@ -250,7 +255,7 @@ test('local voice streaming renders partial text and confirmation card', async (
 
   await mockDefaultRoutes(page, {
     localVoice: true,
-    initialSettings: { show_history: false, text_output_enabled: true, local_voice_enabled: true },
+    initialSettings: { show_history: true, local_voice_enabled: true },
   });
 
   await page.route(/^http:\/\/(?:localhost|127\.0\.0\.1):8000\/voice-command\/stream$/, async (route) => {
@@ -287,9 +292,66 @@ test('local voice streaming renders partial text and confirmation card', async (
   await expect(mic).toBeVisible({ timeout: 8000 });
   await mic.click();
   await expect(page.locator('button[aria-label*="Stop listening"]').first()).toBeVisible({ timeout: 5000 });
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => window.mockAudioFrames >= 6);
   await page.locator('button[aria-label*="Stop listening"]').first().click();
 
   await expect(page.getByLabel('Action confirmation')).toBeVisible({ timeout: 8000 });
-  await expect(page.getByTestId('subtitle-bar')).toContainText('close notepad');
+  await expect(page.getByRole('complementary', { name: 'Conversation history' })).toContainText('close notepad');
+});
+
+test('settings panel updates AI governance fallback mode and comm log renders grounded citations', async ({ page }) => {
+  const state = {
+    initialSettings: { show_history: true, ai_fallback_mode: 'full' },
+  };
+  await mockDefaultRoutes(page, state);
+  await page.route(/^http:\/\/(?:localhost|127\.0\.0\.1):8000\/governance\/summary$/, async (route) => {
+    const origin = route.request().headers().origin || 'http://127.0.0.1:5175';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' },
+      body: JSON.stringify({
+        ai_fallback_mode: 'full',
+        manifest: { status: 'verified', errors: [] },
+        audit: { total_events: 3, guardrail_triggers: {} },
+      }),
+    });
+  });
+  await page.route(/^http:\/\/(?:localhost|127\.0\.0\.1):8000\/command$/, async (route) => {
+    const origin = route.request().headers().origin || 'http://127.0.0.1:5175';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' },
+      body: JSON.stringify({
+        response: 'Meero runs deterministic routing first [architecture.md:1-10].',
+        action_status: 'succeeded',
+        sentiment: 'neutral',
+        metadata: { engine: 'local_llm', citations: [{ citation: 'architecture.md:1-10' }] },
+      }),
+    });
+  });
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByLabel('Type command').fill('how does routing work');
+  await page.getByLabel('Send command').click();
+  await expect(page.getByRole('complementary', { name: 'Conversation history' })).toContainText('architecture.md:1-10');
+
+  await page.getByLabel('Open settings').click();
+  await expect(page.getByText('AI GOVERNANCE')).toBeVisible();
+  await expect(page.getByLabel('AI fallback mode')).toBeVisible();
+  await page.getByLabel('AI fallback mode').selectOption('deterministic_only');
+  await expect.poll(() => state.savedSettings?.ai_fallback_mode).toBe('deterministic_only');
+});
+
+test('main controls fit common screen sizes and pass serious accessibility checks', async ({ page }) => {
+  await expect(page.getByLabel('Type command')).toBeVisible();
+  for (const [width, height] of [[320,568],[375,812],[768,1024],[1366,768],[1920,1080],[2560,1440]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByLabel('Type command')).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  }
+  const result = await new AxeBuilder({ page }).analyze();
+  expect(result.violations.filter(v => ['serious', 'critical'].includes(v.impact))
+    .map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
 });

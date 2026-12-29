@@ -8,6 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 
 const candidates = [
+  ...(process.env.MEERO_E2E_PYTHON ? [process.env.MEERO_E2E_PYTHON] : []),
   path.join(repoRoot, '.venv', 'Scripts', 'python.exe'),
   path.join(repoRoot, '.venv', 'bin', 'python'),
   'python',

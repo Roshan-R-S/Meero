@@ -25,9 +25,9 @@ def test_application_factory_preserves_public_routes_and_dependencies():
 
     assert isinstance(dependencies, AppDependencies)
     assert fresh_app.state.dependencies is dependencies
-    assert {route.path for route in fresh_app.routes} == {route.path for route in app.routes}
-    assert "/command" in {route.path for route in fresh_app.routes}
-    assert "/health" in {route.path for route in fresh_app.routes}
+    assert set(fresh_app.openapi()["paths"]) == set(app.openapi()["paths"])
+    assert "/command" in set(fresh_app.openapi()["paths"])
+    assert "/health" in set(fresh_app.openapi()["paths"])
 
 
 def test_application_factory_routes_use_injected_services():

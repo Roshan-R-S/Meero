@@ -17,9 +17,9 @@ command pipeline, local safety controls, and private-by-default behavior.
 
 ## Task Entry Points
 
-- Backend APIs and security: `backend/app.py`
+- Backend APIs, auth, and security: `backend/app.py`, `backend/config_validation.py`
 - Command fallback pipeline: `backend/command_service.py`
-- Deterministic actions and routing: `core/actions.py`, `core/actions_routing.py`
+- Deterministic actions, capabilities, and routing: `core/actions.py`, `core/action_capabilities.py`, `core/actions_routing.py`, `core/tool_registry.py`
 - App launch and close safety: `app_launcher.py`
 - Browser voice UX: `frontend/src/hooks/useSpeechRecognition.js`,
   `frontend/src/hooks/useSpeechSynthesis.js`
@@ -34,12 +34,18 @@ See `docs/ARCHITECTURE.md` for the fuller repository and runtime map.
 ```powershell
 .\.venv\Scripts\python.exe verify_changes.py
 .\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
 .\.venv\Scripts\python.exe scripts\secret_scan.py
+.\.venv\Scripts\python.exe scripts\check_artifact_hygiene.py
 cd frontend
 pnpm exec vitest run
 pnpm lint
 pnpm run build
-pnpm exec playwright test
+pnpm run check:bundle
+pnpm exec playwright test --project=chromium
+pnpm exec playwright test --project=msedge
+pnpm run test:e2e:live
 ```
 
 Use `requirements-test.txt` for lightweight PR checks and

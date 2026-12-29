@@ -5,6 +5,9 @@ from __future__ import annotations
 import inspect
 import logging
 import os
+import threading
+import time
+from collections import deque
 
 from fastapi import HTTPException, Request
 
@@ -24,9 +27,43 @@ except Exception:
 ready = False
 
 
+class DesktopLimiter:
+    """One quota for this desktop, independent of client-supplied identifiers."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.times = deque(maxlen=10)
+        self.lock = threading.Lock()
+
+    def check(self):
+        with self.lock:
+            now = self.clock()
+            while self.times and now - self.times[0] >= 60:
+                self.times.popleft()
+            if len(self.times) >= 10:
+                raise HTTPException(
+                    429,
+                    "Too many requests",
+                    headers={"Retry-After": str(max(1, int(61 - now + self.times[0])))},
+                )
+            self.times.append(now)
+
+
+local_limiter = None
+
+
 async def initialize() -> None:
-    global ready
+    global ready, local_limiter
     ready = False
+    local_limiter = None
+    if (
+        config.LOCAL_DESKTOP_MODE
+        and not config.WEB_SAFE_MODE
+        and config.RATE_LIMIT_BACKEND in {"local", "auto"}
+    ):
+        local_limiter = DesktopLimiter()
+        ready = True
+        return
     if FastAPILimiter is None or redis is None:
         logger.info("Rate limiter libraries not available; skipping init")
         return
@@ -38,10 +75,10 @@ async def initialize() -> None:
         if inspect.isawaitable(init_result):
             await init_result
         ready = True
-        logger.info("Rate limiter initialized with Redis: %s", redis_url)
+        logger.info("Rate limiter initialized with Redis")
     except Exception:
         ready = False
-        logger.warning("Redis unavailable at %s; disabling distributed rate limiting", redis_url)
+        logger.warning("Redis rate limiter unavailable")
 
 
 def _handle_unavailable() -> None:
@@ -51,6 +88,10 @@ def _handle_unavailable() -> None:
 
 
 async def check(request: Request) -> None:
+    if local_limiter is not None:
+        if not ready or not config.LOCAL_DESKTOP_MODE or config.WEB_SAFE_MODE:
+            raise HTTPException(503, "Rate limiter unavailable")
+        return local_limiter.check()
     if RateLimiter is None or FastAPILimiter is None or not ready:
         return _handle_unavailable()
     if not getattr(FastAPILimiter, "redis", None):

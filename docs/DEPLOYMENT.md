@@ -5,28 +5,23 @@ deployment modes and keep the environment flags aligned with it.
 
 ## Local Desktop Assistant
 
-Use this only on your own machine or trusted LAN.
+Run the [Windows launcher](WINDOWS.md) on the trusted PC. It binds to
+`127.0.0.1` and serves the built UI under `/ui/`. Use the desktop settings
+and the two explicit app allowlists in that guide. Preserve authentication
+and leave force-close permissions separate. Empty launch or close lists
+deny the corresponding action.
 
-```env
-WEB_SAFE_MODE=false
-LOCAL_DESKTOP_MODE=true
-REQUIRE_API_KEY=false
-PROTECT_METRICS=false
-APP_LAUNCH_ALLOWLIST=notepad,calculator,paint,vscode
-APP_CLOSE_ALLOWLIST=notepad,calculator,paint,vscode
-APP_FORCE_CLOSE_ALLOWLIST=notepad
-AUDIT_LOG_COMMAND_TEXT=false
-MEERO_API_KEY=
-```
+In desktop mode with web-safe mode off, `RATE_LIMIT_BACKEND=auto` selects
+the in-process limiter. Its counters belong to one server process. Keep
+the Redis configuration for network deployments.
 
-Desktop automation is available only for local requests. Add `MEERO_API_KEY` and
-matching `VITE_MEERO_API_KEY` if another browser or device can reach the backend.
-Launch and close operations remain blocked until their explicit allowlists are
-configured.
+For a separate Vite frontend, compare its exact origin with `CORS_ORIGINS`
+if preflight requests return HTTP 400. The hostname and port both matter.
+Check process overrides, then `backend/.env`, then `.env`. Inspect the
+preflight response before changing configuration. Avoid wildcard origins.
 
-Run the backend directly on the trusted Windows host for real desktop
-automation. Docker is appropriate for API, frontend, Redis, and local voice
-testing, but a Linux container cannot reliably control the Windows desktop.
+The Windows validation runs excluded Docker. The container instructions
+below describe separate deployment options.
 
 ## Private Or VPN Hosted Assistant
 
@@ -58,9 +53,14 @@ MEERO_API_KEY=<strong-random-value>
 AUDIT_LOG_COMMAND_TEXT=false
 ```
 
-Do not expose desktop automation. Put the app behind login, reverse-proxy auth,
-or private access if commands should call protected backend endpoints. A public
-frontend without real auth should be treated as a visual demo only.
+Do not expose desktop automation. For authenticated networked deployments behind
+HTTPS, set `AUTH_MODE=session` with an Argon2id `AUTH_PASSWORD_HASH`, positive
+`AUTH_SESSION_TTL_SECONDS`, `PUBLIC_URL=https://...`, `AUTH_COOKIE_SECURE=true`,
+`PROTECT_METRICS=true`, and exact `https://` `CORS_ORIGINS`. Startup checks in
+`backend/config_validation.py` fail closed if `session` mode is misconfigured
+or combined with `LOCAL_DESKTOP_MODE=true`, or if `MEERO_API_KEY` uses a known
+placeholder value. A public frontend without auth should be treated as a visual
+demo only.
 
 ## Docker Commands
 
@@ -117,9 +117,11 @@ docker compose -f docker-compose.prod.yml -f docker-compose.voice.yml config
 
 Piper, Windows SAPI, and synchronous desktop subprocesses use bounded
 timeouts configured by `VOICE_TTS_TIMEOUT_SECONDS` and
-`DESKTOP_SUBPROCESS_TIMEOUT_SECONDS`. Vosk, faster-whisper, and GPT4All remain
-synchronous in-process providers; hard cancellation for those providers is
-deferred until process isolation is introduced.
+`DESKTOP_SUBPROCESS_TIMEOUT_SECONDS`. When `VOICE_PROCESS_ISOLATION=true` and
+`LLM_PROCESS_ISOLATION=true` (enabled by default), `backend/voice/worker_pool.py`
+isolates blocking Vosk, faster-whisper, Piper/XTTS, and GPT4All/llama.cpp calls
+into supervised worker processes with bounded queues and hard replacement on
+cancellation or deadline expiry.
 
 Backend and Redis services have healthchecks, and backend startup waits for a
 healthy Redis service. Production Compose sets `RATE_LIMIT_FAIL_OPEN=false`;

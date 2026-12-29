@@ -73,6 +73,7 @@ class TestCloseAppAllowlistGuard:
         assert "not in the known process list" in message or "not allowed" in message
 
     def test_known_app_allowed_in_desktop_mode(self, monkeypatch):
+        monkeypatch.setattr("app_launcher.single_window_pid", lambda name: 12345)
         from unittest.mock import MagicMock, patch
 
         import app_launcher

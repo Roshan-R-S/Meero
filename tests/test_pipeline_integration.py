@@ -48,8 +48,9 @@ class TestThreeTierPipeline:
         assert outcome.action_status == "succeeded"
         assert outcome.response  # Should have a greeting response
 
-    def test_tier2_neural_net_high_confidence(self):
+    def test_tier2_neural_net_high_confidence(self, monkeypatch):
         """Tier 2: Brain recognizes with high confidence → neural net handles."""
+        monkeypatch.setattr("config.USE_NEURAL_NET", True)
         brain = _make_mock_brain("tell_joke", 0.95)
         orchestrator = AIOrchestrator()
         outcome = orchestrator.execute(

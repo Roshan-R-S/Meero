@@ -1,9 +1,9 @@
-import { Copy, Trash2, X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatTime } from "../utils/formatTime";
 import Typewriter from "./Typewriter";
 
-export default function HistoryPanel({ messages, mobileOpen, onClear, onCopy, onMobileClose }) {
+export default function HistoryPanel({ messages, mobileOpen, onClear, onMobileClose }) {
   const bottomRef = useRef(null);
   const [animatedKeys, setAnimatedKeys] = useState(() => new Set());
 
@@ -80,10 +80,10 @@ export default function HistoryPanel({ messages, mobileOpen, onClear, onCopy, on
                     )}
                   </div>
                   <div className="break-words leading-relaxed text-neutral-200">
-                    {shouldAnimate ? (
+                    {shouldAnimate && !msg.streamed ? (
                       <Typewriter
                         text={msg.text}
-                        speed={8}
+                        speed={4}
                         onComplete={() => {
                           setAnimatedKeys((prev) => new Set(prev).add(key));
                         }}
@@ -102,17 +102,24 @@ export default function HistoryPanel({ messages, mobileOpen, onClear, onCopy, on
                         {msg.suggestedAction.label}
                       </a>
                     )}
+                    {Array.isArray(msg.citations) && msg.citations.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {msg.citations.map((item, idx) => {
+                          const label = item?.citation || item?.source || String(item);
+                          return (
+                            <span
+                              key={`${label}-${idx}`}
+                              className="px-1.5 py-0.5 rounded border text-[9px] font-mono opacity-80"
+                              style={{ borderColor: "var(--th-border)", color: "var(--th-primary)" }}
+                            >
+                              {label}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onCopy(msg.text)}
-                  aria-label={msg.role === "user" ? "Copy user prompt" : "Copy assistant response"}
-                  title={msg.role === "user" ? "Copy user prompt" : "Copy assistant response"}
-                  className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-neutral-400 hover:text-white transition hover:bg-white/10"
-                >
-                  <Copy size={11} />
-                </button>
               </div>
             );
           })}

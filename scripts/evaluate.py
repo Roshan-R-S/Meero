@@ -11,17 +11,14 @@ import os
 
 # Ensure project root is on sys.path so we can import config when executed from scripts/
 import pathlib
-import pickle
 import statistics
 import sys
 import time
 
 import numpy as np
-from sklearn.metrics import classification_report, confusion_matrix
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import config
-from ai.keras_compat import load_model_compat, pad_sequences
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_TRAINING_CASES_PATH = PROJECT_ROOT / "data" / "model_training_cases.json"
@@ -92,12 +89,13 @@ def evaluate(
     sample_latency_n=100,
     eval_cases_path=None,
 ):
-    model = load_model_compat(model_path)
+    from sklearn.metrics import classification_report, confusion_matrix
 
-    with open(tokenizer_path, "rb") as f:
-        tokenizer = pickle.load(f)
-    with open(label_encoder_path, "rb") as f:
-        label_encoder = pickle.load(f)
+    from ai.keras_compat import load_model_compat, pad_sequences
+    from ai.model_metadata import load_metadata
+
+    tokenizer, label_encoder = load_metadata(tokenizer_path, label_encoder_path)
+    model = load_model_compat(model_path)
 
     if eval_cases_path:
         texts, labels = load_eval_cases(eval_cases_path)
@@ -123,7 +121,13 @@ def evaluate(
 
     ood_labels = {"__ood__", "ood", "out_of_domain", None}
     in_domain = [label not in ood_labels for label in labels]
-    accepted = [float(probability) >= threshold for probability in top_probs]
+    from ai.desktop_intent import eligible
+
+    oov = tokenizer.word_index.get(tokenizer.oov_token, 1)
+    accepted = [
+        float(probability) >= threshold and eligible(scores, ids, oov)
+        for probability, scores, ids in zip(top_probs, probs, X)
+    ]
     correct = [pred == target for pred, target in zip(preds, labels)]
     in_domain_total = sum(in_domain)
     raw_correct = sum(ok for ok, is_in_domain in zip(correct, in_domain) if is_in_domain)
@@ -208,8 +212,8 @@ def evaluate(
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", type=str, default="models/chat_model.h5")
-    parser.add_argument("--tokenizer", type=str, default="models/tokenizer.pkl")
-    parser.add_argument("--label-encoder", type=str, default="models/label_encoder.pkl")
+    parser.add_argument("--tokenizer", type=str, default="models/tokenizer.json")
+    parser.add_argument("--label-encoder", type=str, default="models/label_encoder.json")
     parser.add_argument("--intents", type=str, default="data/intents.json")
     parser.add_argument(
         "--training-cases",

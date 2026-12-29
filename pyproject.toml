@@ -13,6 +13,7 @@ target-version = "py310"
 exclude = [
     ".git",
     ".venv",
+    "build",
     "__pycache__",
     "frontend/node_modules",
     "frontend/dist",

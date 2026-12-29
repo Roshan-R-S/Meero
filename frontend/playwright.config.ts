@@ -45,6 +45,11 @@ export default defineConfig({
     actionTimeout: 0,
   },
   projects: [
+    ...(process.env.MEERO_EXTENDED_BROWSERS === '1' ? [
+      { name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
+      { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+      { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    ] : []),
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     ...(includeEdge
       ? [{ name: 'msedge', use: { ...devices['Desktop Edge'], channel: 'msedge' } }]

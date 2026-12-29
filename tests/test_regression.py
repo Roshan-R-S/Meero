@@ -7,12 +7,16 @@ def test_model_evaluation_report_is_well_formed():
     # Skip if TensorFlow isn't available in the environment (keeps fast CI green)
     pytest.importorskip("tensorflow")
 
+    from pathlib import Path
+
     from scripts import evaluate
 
-    model_path = os.path.join(os.path.dirname(__file__), os.pardir, "models", "chat_model.h5")
-    tokenizer_path = os.path.join(os.path.dirname(__file__), os.pardir, "models", "tokenizer.pkl")
-    label_path = os.path.join(os.path.dirname(__file__), os.pardir, "models", "label_encoder.pkl")
-    intents_path = os.path.join(os.path.dirname(__file__), os.pardir, "data", "intents.json")
+    root = Path(__file__).resolve().parents[1]
+    model_root = Path(os.getenv("MEERO_TEST_MODEL_DIR", root / "models"))
+    model_path = model_root / "chat_model.h5"
+    tokenizer_path = model_root / "tokenizer.json"
+    label_path = model_root / "label_encoder.json"
+    intents_path = root / "data" / "intents.json"
     model_path = os.path.normpath(model_path)
     tokenizer_path = os.path.normpath(tokenizer_path)
     label_path = os.path.normpath(label_path)

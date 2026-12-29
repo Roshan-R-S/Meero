@@ -3,7 +3,6 @@ import json
 import logging
 import os
 import re
-import subprocess
 import threading
 import time
 import urllib.error
@@ -262,7 +261,7 @@ class Actions:
         match = (_CLOSE_APP_COMMAND_RE if closing else _APP_COMMAND_RE).fullmatch(query.strip())
         if not match or _CONCEPT_EXCLUDE_RE.search(query):
             return None
-        target = " ".join(match.group("target").lower().split())
+        target = app_launcher.canonical_app(match.group("target"))
         setting = "APP_CLOSE_ALLOWLIST" if closing else "APP_LAUNCH_ALLOWLIST"
         configured = {str(item).strip().lower() for item in getattr(config, setting, ()) if item}
         known = configured | _KNOWN_APP_ALIASES
@@ -396,6 +395,14 @@ class Actions:
     @staticmethod
     def _match_greeting(q):
         return bool(_GREETING_RE.match(q.strip().lower()))
+
+    @staticmethod
+    def _match_daily_briefing(q):
+        if _CONCEPT_EXCLUDE_RE.search(q):
+            return False
+        return Actions._match_any_phrase(
+            q, ("daily briefing", "morning briefing", "catch me up", "briefing")
+        )
 
     @staticmethod
     def _match_schedule(q):
@@ -664,6 +671,27 @@ class Actions:
         self.speak("I could not identify that social media platform, sir.")
         return ActionResult(ActionStatus.UNSUPPORTED, "", detail="unknown_social_media")
 
+    def daily_briefing(self, command=None):
+        day = self.cal_day().lower()
+        now_str = datetime.datetime.now().strftime("%I:%M %p").lstrip("0")
+        schedule_text = config.SCHEDULE.get(day) or "No scheduled items for today."
+        pending_reminders: list[str] = []
+        try:
+            reminders = self._reminder_service.list_reminders(include_triggered=False)
+            for item in reminders[:3]:
+                pending_reminders.append(item.text)
+        except Exception:
+            pass
+        parts = [
+            f"Daily briefing for {day.capitalize()} at {now_str}.",
+            f"Schedule: {schedule_text}",
+        ]
+        if pending_reminders:
+            parts.append("Pending reminders: " + "; ".join(pending_reminders) + ".")
+        else:
+            parts.append("No pending reminders.")
+        self.speak(" ".join(parts))
+
     def schedule(self):
         day = self.cal_day().lower()
         self.speak(f"Boss, today is {day.capitalize()}. Here is your schedule.")
@@ -678,7 +706,7 @@ class Actions:
         return self.open_app_target(app_name)
 
     def open_app_target(self, app_name: str):
-        app_name = " ".join(app_name.strip().lower().split())
+        app_name = app_launcher.canonical_app(app_name)
 
         if not app_name:
             message = "What application should I open?"
@@ -691,7 +719,7 @@ class Actions:
             "paint": config.PAINT_PATH,
         }
         for name, path in hardcoded.items():
-            if name in app_name:
+            if name == app_name:
                 if not app_launcher.is_app_allowed(name):
                     message = f"Opening {name} is not allowed by APP_LAUNCH_ALLOWLIST."
                     self.speak(message)
@@ -709,24 +737,6 @@ class Actions:
                 self.speak(message)
                 return ActionResult(ActionStatus.SUCCEEDED, message, detail="app_launch_started")
 
-        if "vscode" in app_name or "visual studio code" in app_name:
-            if not app_launcher.is_app_allowed("vscode"):
-                message = "Opening vscode is not allowed by APP_LAUNCH_ALLOWLIST."
-                self.speak(message)
-                return ActionResult(ActionStatus.DENIED, message, detail="app_launch_not_allowed")
-            try:
-                subprocess.Popen(
-                    [config.VSCODE_PATH], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                )
-            except Exception:
-                logger.exception("Failed to open allowed Visual Studio Code")
-                message = "I could not open Visual Studio Code."
-                self.speak(message)
-                return ActionResult(ActionStatus.FAILED, message, detail="app_launch_failed")
-            message = "Opening Visual Studio Code."
-            self.speak(message)
-            return ActionResult(ActionStatus.SUCCEEDED, message, detail="app_launch_started")
-
         self.speak(f"Looking for {app_name}...")
         success, message = app_launcher.find_and_open_app(app_name)
         self.speak(message)
@@ -742,7 +752,7 @@ class Actions:
         return self.close_app_target(app_name)
 
     def close_app_target(self, app_name: str):
-        app_name = " ".join(app_name.strip().lower().split())
+        app_name = app_launcher.canonical_app(app_name)
 
         if not app_name:
             message = "What application should I close?"
@@ -1035,8 +1045,16 @@ class Actions:
             encoded_city = urllib.parse.quote(city)
             url = f"https://api.openweathermap.org/data/2.5/weather?q={encoded_city}&appid={api_key}&units={units}"
             req = urllib.request.Request(url, headers={"User-Agent": "Meero-AI/2.0"})
-            with urllib.request.urlopen(req, timeout=5) as response:
-                data = json.loads(response.read().decode("utf-8"))
+
+            class NoRedirect(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, *args):
+                    return None
+
+            with urllib.request.build_opener(NoRedirect()).open(req, timeout=5) as response:
+                payload = response.read(65537)
+                if len(payload) > 65536:
+                    raise ValueError("Weather response too large")
+                data = json.loads(payload.decode("utf-8"))
 
             main = data.get("main", {})
             weather_list = data.get("weather", [{}])
@@ -1060,7 +1078,7 @@ class Actions:
             self.speak(msg)
             return msg
         except Exception:
-            logger.exception("Failed fetching weather from OpenWeatherMap")
+            logger.warning("Weather provider failed")
             msg = f"I was unable to retrieve the weather for {city} right now."
             self.speak(msg)
             return msg

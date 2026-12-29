@@ -8,29 +8,48 @@ test.describe('live full-stack integration', () => {
 
   test('executes real deterministic commands and persists session memory and settings', async ({ page }) => {
     const errors = [];
+    // All browser projects share this run's disposable backend settings.
+    const reset = await page.request.post('http://127.0.0.1:8000/settings', {
+      data: { show_history: false, theme: 'meero' },
+    });
+    expect(reset.ok()).toBeTruthy();
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const retryBtn = page.getByRole('button', { name: 'Retry connection' });
+    if (await retryBtn.isVisible().catch(() => false)) {
+      await retryBtn.click();
+    }
     await expect(page.getByLabel('Type command')).toBeVisible({ timeout: 15000 });
+
+    // Enable Comm Log so real responses are visible in conversation history
+    await page.getByLabel('Open settings').click();
+    await page.getByText('Show Comm Log (History)').click();
+    await page.getByLabel('Close settings').click();
 
     // Real deterministic action: time
     await page.getByLabel('Type command').fill('what time is it');
     await page.getByLabel('Send command').click();
 
-    const subtitle = page.getByTestId('subtitle-bar');
-    await expect(subtitle).toBeVisible({ timeout: 10000 });
-    await expect(subtitle).toContainText(/The time is/i);
+    const history = page.getByRole('complementary', { name: 'Conversation history' });
+    await expect(history).toBeVisible({ timeout: 10000 });
+    await expect(history).toContainText(/The time is/i);
 
     // Real web-safe denial for desktop automation
     await page.getByLabel('Type command').fill('open notepad');
     await page.getByLabel('Send command').click();
-    await expect(subtitle).toContainText(/disabled/i);
+    await expect(history).toContainText(/disabled/i);
 
     // Real settings persistence across reload
     await page.getByLabel('Open settings').click();
+    const saved = page.waitForResponse((response) =>
+      response.url().endsWith('/settings') && response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.theme === 'ultron',
+    );
     await page.getByRole('button', { name: /ULTRON/i }).click();
     await page.getByLabel('Close settings').click();
 
+    expect((await saved).ok()).toBeTruthy();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('h1')).toContainText('ULTRON', { timeout: 10000 });
     expect(errors).toEqual([]);

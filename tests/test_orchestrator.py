@@ -138,6 +138,7 @@ def test_orchestrator_factory_failure_returns_safe_error():
 
 
 def test_desktop_subprocess_timeout_returns_safe_error_trace(monkeypatch):
+    monkeypatch.setattr("app_launcher.single_window_pid", lambda name: 12345)
     monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", True)
     monkeypatch.setattr("config.WEB_SAFE_MODE", False)
     monkeypatch.setattr("config.APP_CLOSE_ALLOWLIST", ("private-app",))

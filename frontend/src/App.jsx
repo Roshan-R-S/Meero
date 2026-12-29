@@ -9,7 +9,6 @@ import HologramOverlay from "./components/HologramOverlay";
 import LoginModal from "./components/LoginModal";
 import SettingsPanel from "./components/SettingsPanel";
 import StatusBanner from "./components/StatusBanner";
-import SubtitleBar from "./components/SubtitleBar";
 import VoiceControls from "./components/VoiceControls";
 import useBootstrapController from "./hooks/useBootstrapController";
 import useConversationController from "./hooks/useConversationController";
@@ -44,7 +43,6 @@ function App() {
     setTypedCommand,
     showTransientStatusNotice,
     statusNotice,
-    streamingResponse,
     typedCommand,
   } = useConversationController({ addMessages, setState, speakRef });
 
@@ -81,24 +79,24 @@ function App() {
     saveAssistantSettings,
     setAriaResponse,
     setBrowserSpeechFallbackEnabled,
+    setAiFallbackMode,
     setLocalVoiceEnabled,
     setMicEnabled,
     setShowHistory,
     setTextInputEnabled,
-    setTextOutputEnabled,
     setVoicePitch,
     setVoiceRate,
     setWakeWordEnabled,
     showHistory,
     speechSupported,
     textInputEnabled,
-    textOutputEnabled,
     toggleListen,
     toggleLocalRecording,
     vadReady,
     voicePitch,
     voiceRate,
     wakeWordEnabled,
+    aiFallbackMode,
   } = useVoiceController({
     booting,
     handleCommand,
@@ -136,18 +134,6 @@ function App() {
     // Trigger a health refresh which will also emit reachable events
     try { await refreshHealth(); } catch { /* ignore */ }
   }, [refreshHealth]);
-
-  const copyMessage = useCallback(async (text) => {
-    try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error("Clipboard unavailable");
-      }
-      await navigator.clipboard?.writeText(text);
-      setStatusNotice("Copied response.");
-    } catch {
-      setStatusNotice("Could not copy response.");
-    }
-  }, [setStatusNotice]);
 
   const handleClearMessages = useCallback(() => {
     setHistoryMobileOpen(false);
@@ -268,7 +254,6 @@ function App() {
           messages={messages}
           mobileOpen={historyMobileOpen}
           onClear={handleClearMessages}
-          onCopy={copyMessage}
           onMobileClose={() => setHistoryMobileOpen(false)}
         />
       )}
@@ -311,20 +296,20 @@ function App() {
             setVoiceRate={setVoiceRate}
             setWakeWordEnabled={setWakeWordEnabled}
             setMicEnabled={setMicEnabled}
-            setTextOutputEnabled={setTextOutputEnabled}
             setShowHistory={handleShowHistoryChange}
             setTextInputEnabled={setTextInputEnabled}
             voicePitch={voicePitch}
             voiceRate={voiceRate}
             wakeWordEnabled={wakeWordEnabled}
             micEnabled={micEnabled}
-            textOutputEnabled={textOutputEnabled}
             showHistory={showHistory}
             textInputEnabled={textInputEnabled}
             localVoiceEnabled={localVoiceEnabled}
             browserSpeechFallbackEnabled={browserSpeechFallbackEnabled}
+            aiFallbackMode={aiFallbackMode}
             setLocalVoiceEnabled={setLocalVoiceEnabled}
             setBrowserSpeechFallbackEnabled={setBrowserSpeechFallbackEnabled}
+            setAiFallbackMode={setAiFallbackMode}
           />
         )}
       </AnimatePresence>
@@ -339,7 +324,7 @@ function App() {
       />
 
       {/* Tactical Center */}
-      <div className="w-full max-w-lg flex flex-col items-center justify-center min-h-[calc(100dvh-2rem)] md:min-h-0 gap-4 px-4 py-8 pb-[env(safe-area-inset-bottom,1rem)] relative z-10">
+      <div className="w-full max-w-lg flex flex-col items-center justify-center min-h-[calc(100dvh-2rem)] md:min-h-0 gap-4 px-4 pt-8 pb-14 relative z-10">
         {/* Header */}
         <div className="text-center z-30 mb-2">
           <h1
@@ -354,20 +339,13 @@ function App() {
         </div>
 
         {/* Visualizer - Center Stage */}
-        <div className="flex-1 flex items-center justify-center w-full min-h-[260px] max-h-[440px] relative z-20">
+        <div className="flex-1 flex items-center justify-center w-full min-h-[min(35dvh,260px)] max-h-[min(45dvh,440px)] relative z-20">
           <ErrorBoundary>
-            <Suspense fallback={<div className="h-[260px] w-full" aria-label="Loading visualizer" />}>
+            <Suspense fallback={<div role="status" className="h-[min(35dvh,260px)] w-full" aria-label="Loading visualizer" />}>
               <AssistantOrb state={state} sentiment={sentiment} micEnergyLevel={micEnergyLevel} />
             </Suspense>
           </ErrorBoundary>
         </div>
-
-        <SubtitleBar
-          messages={messages}
-          enabled={textOutputEnabled}
-          assistantName={theme.assistantName || "MEERO"}
-          streamingText={streamingResponse}
-        />
 
         <VoiceControls
           browserFallbackEnabled={browserSpeechFallbackEnabled}
@@ -389,28 +367,28 @@ function App() {
           setWakeWordEnabled={setWakeWordEnabled}
           micEnergyLevel={micEnergyLevel}
         />
-      </div>
 
-      {/* Minimal State Indicator (desktop only to prevent mobile overlay clipping) */}
-      <div
-        className="hidden md:flex absolute bottom-12 flex-col items-center gap-1 font-mono text-[10px] tracking-widest uppercase transition-colors pointer-events-none z-10"
-        style={{ color: "var(--th-text-dim)" }}
-      >
-        <span>
-          {wakeWordEnabled && (localWakeAvailable || browserSpeechFallbackEnabled)
-            ? "● WAKE ACTIVE"
-            : `${state.toUpperCase()} MODE`}
-        </span>
-        {isConversing && (
-          <span className="animate-pulse" style={{ color: "var(--th-primary)" }}>
-            ● CONTINUOUS LOOP
+        {/* Minimal State Indicator (in-flow so it never overlaps typed controls) */}
+        <div
+          className="hidden md:flex flex-col items-center gap-1 pt-1 font-mono text-[10px] tracking-widest uppercase transition-colors pointer-events-none z-10"
+          style={{ color: "var(--th-text)" }}
+        >
+          <span>
+            {wakeWordEnabled && (localWakeAvailable || browserSpeechFallbackEnabled)
+              ? "● WAKE ACTIVE"
+              : `${state.toUpperCase()} MODE`}
           </span>
-        )}
-        {wakeWordEnabled && (localWakeAvailable || browserSpeechFallbackEnabled) && (
-          <span className="text-emerald-400 animate-pulse">
-            ● LISTENING FOR WAKE WORD
-          </span>
-        )}
+          {isConversing && (
+            <span className="animate-pulse" style={{ color: "var(--th-primary)" }}>
+              ● CONTINUOUS LOOP
+            </span>
+          )}
+          {wakeWordEnabled && (localWakeAvailable || browserSpeechFallbackEnabled) && (
+            <span className="text-emerald-400 animate-pulse">
+              ● LISTENING FOR WAKE WORD
+            </span>
+          )}
+        </div>
       </div>
       <LoginModal open={authRequired} onSuccess={retryConnection} />
     </div>

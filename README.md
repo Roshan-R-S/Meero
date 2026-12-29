@@ -8,6 +8,25 @@ Meero is a private, local-first voice desktop assistant. It uses a deterministic
 
 The default configuration is safe for a browser or development environment: desktop automation, screen capture, browser workflows, and integrations are off until explicitly enabled on a trusted local machine.
 
+## Windows status
+
+See [AI qualification](docs/AI_VALIDATION.md) for staged model results.
+Use [the hardware guide](docs/WINDOWS.md#supervised-checklist) with
+**Check-Meero-Hardware.cmd** for supervised trials.
+
+Start with [Windows setup](docs/WINDOWS.md). On a configured PC, double-click
+`Start-Meero.cmd` to open the built UI. The launcher defaults to Windows SAPI
+and keeps the experimental GGUF fallback off. Starting Uvicorn directly uses
+the development configuration and can load different models.
+
+In **Settings**, enable **Show Comm Log (History)** to display conversation text.
+The center subtitle panel and its switch have been removed. Hiding COMM LOG
+hides the conversation without clearing it. Typed input has a separate switch.
+
+The core Windows command path passed local checks. Model quality, dependency
+audits and supervised hardware checks still block a general release.
+See the [project status and test history](docs/ROADMAP.md).
+
 ## What it includes
 
 - Deterministic, local command routing for common assistant and desktop actions.
@@ -35,7 +54,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
 Review `.env` before starting. For a normal browser/development session, retain the safe defaults:
@@ -67,37 +86,32 @@ Open the URL printed by Vite, normally <http://127.0.0.1:5173>.
 
 Only use this mode on your own trusted Windows machine. App launch and close operations remain fail-closed until every permitted executable is placed in the corresponding allowlist.
 
-First build the frontend:
-
-```powershell
-cd frontend
-pnpm install
-pnpm run build
-cd ..
-```
-
-Then set the following values in `.env` as appropriate for your machine:
+Follow the [Windows guide](docs/WINDOWS.md) to prepare Python 3.12 and build
+the frontend. This PC uses separate launch and close permissions for six apps.
+For a trusted desktop configuration, review both `.env` and `backend/.env`.
 
 ```env
 LOCAL_DESKTOP_MODE=true
 WEB_SAFE_MODE=false
-APP_LAUNCH_ALLOWLIST=notepad,calculator,paint,vscode,chrome,edge
-APP_CLOSE_ALLOWLIST=notepad,calculator,paint,vscode,chrome,edge
-APP_FORCE_CLOSE_ALLOWLIST=notepad
+SERVE_FRONTEND=true
+RATE_LIMIT_BACKEND=auto
+APP_LAUNCH_ALLOWLIST=notepad,calculator,paint,vscode,spotify,vlc
+APP_CLOSE_ALLOWLIST=notepad,calculator,paint,vscode,spotify,vlc
+USE_NEURAL_NET=false
+USE_LLM=false
 ```
 
-Start the local desktop host:
+Start the desktop host from the project root.
 
 ```powershell
-$env:SERVE_FRONTEND = "true"
-.\.venv\Scripts\python.exe -m backend.desktop_main
+.\Start-Meero.cmd
 ```
 
 It listens only on `127.0.0.1` and opens <http://127.0.0.1:8000/ui/>. To prevent it from opening a browser window, set `$env:MEERO_DESKTOP_OPEN_BROWSER = "false"` before launching it.
 
 ## Optional local capabilities
 
-All optional capabilities are disabled unless you deliberately configure them.
+Availability depends on installed models, runtime settings and the launch method.
 
 ### Models and voice
 
@@ -148,6 +162,7 @@ INTEGRATION_ALLOWED_SCOPES=calendar_preview,mail_draft
 | `LOCAL_DESKTOP_MODE` | `false` | Required before trusted local desktop actions can run. |
 | App allowlists | empty | Launch, close, and force-close actions fail closed. |
 | `REQUIRE_API_KEY` | `false` | Set with `MEERO_API_KEY` for protected local/networked API use. |
+| `AUTH_MODE` | `api_key` | Set to `session` (with HTTPS + Argon2id hash) for cookie + CSRF login. |
 | `AUDIT_LOG_COMMAND_TEXT` | `false` | Keeps spoken commands and responses out of audit logs. |
 | Scoped approvals | required when enabled | Binds perception/browser actions to the client, session, action, target, and expiry. |
 
@@ -160,7 +175,10 @@ From the repository root:
 ```powershell
 .\.venv\Scripts\python.exe verify_changes.py
 .\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
 .\.venv\Scripts\python.exe scripts\secret_scan.py
+.\.venv\Scripts\python.exe scripts\check_artifact_hygiene.py
 ```
 
 For the frontend:
@@ -170,10 +188,15 @@ cd frontend
 pnpm exec vitest run
 pnpm lint
 pnpm run build
-pnpm exec playwright test
+pnpm run check:bundle
+pnpm exec playwright test --project=chromium
+pnpm exec playwright test --project=msedge
+pnpm run test:e2e:live
 ```
 
 ## Windows release and upgrades
+
+See [Windows setup, launch and validation](docs/WINDOWS.md) for the one-click launcher, runtime dependencies and supervised tests.
 
 The Windows release is a PyInstaller one-directory package. It contains the desktop host and built frontend; models, runtime data, captures, audit logs, and secrets remain outside the package.
 
@@ -206,5 +229,5 @@ docs/          architecture and Windows release documentation
 pnpm run dev
 
 # Local desktop host after frontend build
-$env:SERVE_FRONTEND = "true"; .\.venv\Scripts\python.exe -m backend.desktop_main
+.\Start-Meero.cmd
 ```

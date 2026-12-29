@@ -200,4 +200,15 @@ describe("api config", () => {
     expect(get).toHaveBeenCalledWith("/memory", expect.objectContaining({ params: { session_id: "sess-123" } }));
     expect(del).toHaveBeenCalledWith("/memory", expect.objectContaining({ params: { session_id: "sess-123" } }));
   });
+
+  test("getGovernanceSummary fetches /governance/summary safely", async () => {
+    const get = vi.fn().mockResolvedValue({ data: { ai_fallback_mode: "neural_only" } });
+    vi.doMock("axios", () => ({ default: { create: () => ({ get }) } }));
+
+    const { getGovernanceSummary } = await import("./api");
+    const result = await getGovernanceSummary();
+
+    expect(get).toHaveBeenCalledWith("/governance/summary", { timeout: 3000 });
+    expect(result).toEqual({ ai_fallback_mode: "neural_only" });
+  });
 });

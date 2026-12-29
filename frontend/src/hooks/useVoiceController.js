@@ -102,7 +102,7 @@ export default function useVoiceController({
   }, [cancelLocalVoiceTurn, startLocalVoiceListening]);
 
   useLocalWakeWord({
-    enabled: wakeWordEnabled && localWakeAvailable && !localRecording && state !== "listening",
+    enabled: wakeWordEnabled && localWakeAvailable && !localRecording && state === "idle",
     onWake: handleLocalWake,
   });
 

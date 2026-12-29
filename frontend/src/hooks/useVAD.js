@@ -34,9 +34,7 @@ export default function useVAD() {
   const stateRef = useRef(null);
 
   const _initState = useCallback(() => {
-    // h and c: [2, 1, 64] float32 tensors, zeroed
-    const zeros = new Float32Array(2 * 1 * 64);
-    stateRef.current = { h: zeros.slice(), c: zeros.slice() };
+    stateRef.current = { state: new Float32Array(256), context: new Float32Array(64) };
   }, []);
 
   /**
@@ -87,28 +85,20 @@ export default function useVAD() {
       const ort = await import("onnxruntime-web");
       const { Tensor } = ort;
 
-      // Input: [1, 512] float32
-      const inputTensor = new Tensor("float32", samples, [1, VAD_FRAME_SAMPLES]);
-
-      // Sample rate tensor: int64 scalar
-      const srTensor = new Tensor("int64", BigInt64Array.from([BigInt(VAD_SAMPLE_RATE)]), []);
-
-      // Hidden state tensors: [2, 1, 64]
-      const hTensor = new Tensor("float32", stateRef.current.h, [2, 1, 64]);
-      const cTensor = new Tensor("float32", stateRef.current.c, [2, 1, 64]);
-
-      const feeds = {
-        input: inputTensor,
-        sr: srTensor,
-        h: hTensor,
-        c: cTensor,
-      };
-
-      const results = await session.run(feeds);
-
-      // Update hidden state for next frame
-      stateRef.current.h = results.hn.data.slice();
-      stateRef.current.c = results.cn.data.slice();
+      // Silero v5 takes the preceding 64 samples and one recurrent state.
+      const current = stateRef.current;
+      if (!current) return null;
+      const input = new Float32Array(64 + VAD_FRAME_SAMPLES);
+      input.set(current.context);
+      input.set(samples, 64);
+      const results = await session.run({
+        input: new Tensor("float32", input, [1, input.length]),
+        sr: new Tensor("int64", BigInt64Array.from([BigInt(VAD_SAMPLE_RATE)]), []),
+        state: new Tensor("float32", current.state, [2, 1, 128]),
+      });
+      if (stateRef.current !== current) return null;
+      current.state = results.stateN.data.slice();
+      current.context.set(samples.subarray(-64));
 
       // Output probability
       return results.output.data[0];
@@ -148,12 +138,14 @@ export default function useVAD() {
   const processAudioChunk = useCallback(async (inputSamples) => {
     if (!sessionRef.current || !stateRef.current) return null;
 
+    const sessionState = stateRef.current;
     const runChunk = async () => {
       if (!sessionRef.current || !stateRef.current) return null;
       let totalProb = 0;
       let frameCount = 0;
 
       for (let offset = 0; offset + VAD_FRAME_SAMPLES <= inputSamples.length; offset += VAD_FRAME_SAMPLES) {
+        if (stateRef.current !== sessionState) return null;
         const frame = inputSamples.subarray(offset, offset + VAD_FRAME_SAMPLES);
         const prob = await _infer(frame);
         if (prob !== null) {

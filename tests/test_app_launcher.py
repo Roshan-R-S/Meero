@@ -33,6 +33,7 @@ def test_close_allowlist_fails_closed_in_local_desktop_mode(mock_run, monkeypatc
 
 @patch("app_launcher.subprocess.run")
 def test_close_allowed_app_without_force(mock_run, monkeypatch):
+    monkeypatch.setattr("app_launcher.single_window_pid", lambda name: 12345)
     monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", True)
     monkeypatch.setattr("config.APP_CLOSE_ALLOWLIST", (" Notepad ",))
     monkeypatch.setattr("config.APP_FORCE_CLOSE_ALLOWLIST", ())
@@ -41,7 +42,7 @@ def test_close_allowed_app_without_force(mock_run, monkeypatch):
     success, _message = app_launcher.close_app_by_name("NOTEPAD")
 
     assert success is True
-    assert mock_run.call_args.args[0] == ["taskkill", "/im", "notepad.exe"]
+    assert mock_run.call_args.args[0][1:] == ["/pid", "12345"]
     assert mock_run.call_args.kwargs["timeout"] == 5
 
 
@@ -60,6 +61,7 @@ def test_force_close_requires_close_permission(mock_run, monkeypatch):
 
 @patch("app_launcher.subprocess.run")
 def test_force_close_adds_force_flag_for_allowed_app(mock_run, monkeypatch):
+    monkeypatch.setattr("app_launcher.single_window_pid", lambda name: 12345)
     monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", True)
     monkeypatch.setattr("config.APP_CLOSE_ALLOWLIST", ("notepad",))
     monkeypatch.setattr("config.APP_FORCE_CLOSE_ALLOWLIST", (" Notepad ",))
@@ -68,11 +70,12 @@ def test_force_close_adds_force_flag_for_allowed_app(mock_run, monkeypatch):
     success, _message = app_launcher.close_app_by_name("notepad")
 
     assert success is True
-    assert mock_run.call_args.args[0] == ["taskkill", "/f", "/im", "notepad.exe"]
+    assert mock_run.call_args.args[0][1:] == ["/f", "/pid", "12345"]
 
 
 @patch("app_launcher.subprocess.run")
 def test_close_timeout_returns_safe_failure(mock_run, monkeypatch):
+    monkeypatch.setattr("app_launcher.single_window_pid", lambda name: 12345)
     monkeypatch.setattr("config.LOCAL_DESKTOP_MODE", True)
     monkeypatch.setattr("config.APP_CLOSE_ALLOWLIST", ("private-app",))
     monkeypatch.setattr("config.DESKTOP_SUBPROCESS_TIMEOUT_SECONDS", 2)

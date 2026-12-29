@@ -1,7 +1,7 @@
 import { motion as Motion } from "framer-motion";
 import { Check, Download, RefreshCw, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { clearMemory, exportMemory, getModelStatus } from "../api";
+import { clearMemory, exportMemory, getGovernanceSummary, getModelStatus } from "../api";
 import { useTheme } from "../hooks/useTheme";
 import { THEMES } from "../themes";
 import { formatTime } from "../utils/formatTime";
@@ -20,23 +20,24 @@ export default function SettingsPanel({
   setVoiceRate,
   setWakeWordEnabled,
   setMicEnabled,
-  setTextOutputEnabled,
   setShowHistory,
   setTextInputEnabled,
   voicePitch,
   voiceRate,
   wakeWordEnabled,
   micEnabled,
-  textOutputEnabled,
   showHistory,
   textInputEnabled,
   localVoiceEnabled,
   browserSpeechFallbackEnabled,
+  aiFallbackMode = "full",
   setLocalVoiceEnabled,
   setBrowserSpeechFallbackEnabled,
+  setAiFallbackMode,
 }) {
   const { themeName, setTheme } = useTheme();
   const [fetchedModelStatus, setFetchedModelStatus] = useState(null);
+  const [governanceSummary, setGovernanceSummary] = useState(null);
   const modelStatus = propModelStatus || fetchedModelStatus;
   const [confirmClear, setConfirmClear] = useState(false);
   const [memoryFeedback, setMemoryFeedback] = useState("");
@@ -64,6 +65,16 @@ export default function SettingsPanel({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
+
+  useEffect(() => {
+    let active = true;
+    getGovernanceSummary().then((summary) => {
+      if (active && summary) setGovernanceSummary(summary);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (propModelStatus) return;
@@ -277,16 +288,7 @@ export default function SettingsPanel({
           </h3>
           <div className="space-y-3">
             <Toggle
-              label="Text Output (Subtitles)"
-              checked={textOutputEnabled}
-              onChange={(val) => {
-                setTextOutputEnabled(val);
-                queueAutoSave();
-              }}
-            />
-
-            <Toggle
-              label="Show History Panel"
+              label="Show Comm Log (History)"
               checked={showHistory}
               onChange={(val) => {
                 setShowHistory(val);
@@ -340,6 +342,63 @@ export default function SettingsPanel({
             NEURAL MODELS
           </h3>
           <ModelStatusCard modelStatus={modelStatus} />
+        </div>
+
+        {/* AI Governance Controls */}
+        <div className="mb-6 p-4 rounded border bg-neutral-900/30" style={{ borderColor: "var(--th-border)" }}>
+          <h3
+            className="border-l-2 pl-2 mb-3 font-orbitron text-[10px] uppercase tracking-widest"
+            style={{ borderColor: "var(--th-primary)", color: "var(--th-primary)" }}
+          >
+            AI GOVERNANCE
+          </h3>
+          <label
+            htmlFor="ai-fallback-mode-select"
+            className="block font-mono text-[10px] text-neutral-400 mb-1.5"
+          >
+            Fallback Mode
+          </label>
+          <select
+            id="ai-fallback-mode-select"
+            aria-label="AI fallback mode"
+            value={aiFallbackMode}
+            onChange={(e) => {
+              const mode = e.target.value;
+              setAiFallbackMode?.(mode);
+              onSave?.({ ai_fallback_mode: mode });
+            }}
+            className="w-full px-2.5 py-1.5 rounded border bg-neutral-950 font-mono text-xs mb-3"
+            style={{ borderColor: "var(--th-border)", color: "var(--th-text)" }}
+          >
+            <option value="full">Full AI (Deterministic + Neural + Local LLM)</option>
+            <option value="neural_only">Neural Only (Disable Local LLM)</option>
+            <option value="deterministic_only">Deterministic Only (Disable AI Fallback)</option>
+          </select>
+          {governanceSummary && (
+            <div className="font-mono text-[10px] space-y-1 text-neutral-400">
+              <div className="flex justify-between">
+                <span>Manifest:</span>
+                <span style={{ color: "var(--th-text)" }}>
+                  {governanceSummary.manifest?.status || "unknown"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Audit Events:</span>
+                <span style={{ color: "var(--th-text)" }}>
+                  {governanceSummary.audit?.total_events ?? 0}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Guardrail Triggers:</span>
+                <span style={{ color: "var(--th-text)" }}>
+                  {Object.values(governanceSummary.audit?.guardrail_triggers || {}).reduce(
+                    (sum, count) => sum + count,
+                    0,
+                  )}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Conversation Memory Store */}

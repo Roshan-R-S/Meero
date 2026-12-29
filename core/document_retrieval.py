@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import sqlite3
+import stat
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +16,27 @@ import config
 
 _TOKEN_RE = re.compile(r"[\w-]{2,}", re.UNICODE)
 _DEFAULT_SUFFIXES = {".md", ".txt", ".rst", ".py", ".json", ".yaml", ".yml", ".csv"}
+
+
+def _document_files(root):
+    """Prune junctions before walking them, including loops back into the root."""
+    for folder, directories, files in os.walk(root):
+        base = Path(folder)
+        safe = []
+        for name in sorted(directories):
+            try:
+                info = (base / name).lstat()
+            except OSError:
+                continue
+            if (
+                stat.S_ISLNK(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            ):
+                continue
+            safe.append(name)
+        directories[:] = safe
+        for name in sorted(files):
+            yield base / name
 
 
 @dataclass(frozen=True)
@@ -123,7 +146,7 @@ class LocalDocumentRetriever:
         discovered: dict[str, tuple[Path, Path, str, int, int]] = {}
         total_bytes = 0
         for root in self.roots:
-            for candidate in sorted(root.rglob("*")):
+            for candidate in _document_files(root):
                 if len(discovered) >= file_limit:
                     break
                 try:
@@ -263,3 +286,7 @@ class LocalDocumentRetriever:
             if len(selected) >= bounded_limit:
                 break
         return selected
+
+    def refresh_and_query(self, query: str, *, limit: int = 5) -> list[RetrievedDocument]:
+        """Refresh indexed allowlisted roots if needed and return cited snippets."""
+        return self.search(query, limit=limit)
