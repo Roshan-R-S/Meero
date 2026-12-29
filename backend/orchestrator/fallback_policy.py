@@ -55,6 +55,30 @@ def _load_neural_failure_phrases() -> set[str]:
 NEURAL_FAILURE_PHRASES = _load_neural_failure_phrases()
 
 
+_INTERNAL = re.compile(r"<\||</?untrusted_context\b|\[/?INST\]", re.I)
+
+
+def json_requested(text):
+    return bool(
+        re.search(
+            r"\b(?:return|output|give|respond|reply|provide|generate|write)\s+(?:me\s+)?(?:(?:only|a|an|valid|raw|strict|plain|as|in)\s+)*json\b|\b(?:as|in) (?:valid )?json\b|\bjson only\b",
+            text,
+            re.I,
+        )
+    )
+
+
+def valid_json(text):
+    def reject_constant(value):
+        raise ValueError(value)
+
+    try:
+        json.loads(text, parse_constant=reject_constant)
+        return True
+    except (ValueError, RecursionError):
+        return False
+
+
 class FallbackPolicy:
     def run(
         self,
@@ -272,6 +296,7 @@ class FallbackPolicy:
             allowed_tools = (
                 allowed_model_tool_names(raw_text, actions) if actions is not None else ()
             )
+            structured = not allowed_tools and json_requested(raw_text)
             if on_text_delta is not None and hasattr(llm, "generate_response_stream"):
                 emitted = ""
                 stream_is_tool = None
@@ -305,7 +330,13 @@ class FallbackPolicy:
                             stream_is_tool = True
                         elif len(probe) >= 3 or (probe[0] not in "{[`"):
                             stream_is_tool = False
-                    if stream_is_tool is False:
+                    if _INTERNAL.search(raw_output):
+                        return None
+                    if (
+                        stream_is_tool is False
+                        and not structured
+                        and not re.search(r"[<\[][^>\]]*$", raw_output)
+                    ):
                         cleaned_partial = clean_llm_response(raw_output)
                         if cleaned_partial.startswith(emitted):
                             delta = cleaned_partial[len(emitted) :]
@@ -334,10 +365,25 @@ class FallbackPolicy:
                         max_tokens=max_tokens,
                         allowed_tools=allowed_tools,
                     )
-            # Only retry empty, tool-free replies before any text has been delivered.
+            if _INTERNAL.search(raw_output):
+                from core.prompt_templates import ASSISTANT_HEADER
+
+                if structured or ASSISTANT_HEADER not in raw_output:
+                    return None
+                raw_output = clean_llm_response(raw_output)
+                if _INTERNAL.search(raw_output) or extract_tool_calls(raw_output):
+                    return None
+            # Retry once before text delivery. Never retry a tool request.
             if (
                 not allowed_tools
-                and not raw_output.strip()
+                and (
+                    not raw_output.strip()
+                    or (
+                        structured
+                        and not valid_json(raw_output)
+                        and not extract_tool_calls(raw_output)
+                    )
+                )
                 and (on_text_delta is None or not emitted)
                 and (cancellation_token is None or not cancellation_token.is_cancelled())
             ):
@@ -351,7 +397,11 @@ class FallbackPolicy:
                 # Keep the user's text intact. This hint is transient model context only.
                 retry["memory_summary"] = (
                     (prompt_memory or "")
-                    + "\nGive a short direct answer, or ask for clarification if uncertain."
+                    + (
+                        "\nReturn valid JSON only, without markdown."
+                        if structured
+                        else "\nGive a short direct answer, or ask for clarification if uncertain."
+                    )
                 ).strip()
                 if hasattr(type(llm), "generate_response_cancellable"):
                     raw_output = llm.generate_response_cancellable(
@@ -366,6 +416,8 @@ class FallbackPolicy:
                     cancellation_token and cancellation_token.is_cancelled()
                 ):
                     return None
+            if _INTERNAL.search(raw_output) or (structured and not valid_json(raw_output)):
+                return None
             tool_calls = extract_tool_calls(raw_output)
 
             # Model output is only a request. Every call is validated and
@@ -451,18 +503,20 @@ class FallbackPolicy:
                     )
                     return " ".join(result.spoken for result in tool_results if result.spoken)
 
-            response = clean_llm_response(raw_output)
+            response = raw_output.strip() if structured else clean_llm_response(raw_output)
             out_guard = validate_llm_output(response, had_knowledge_context=bool(bounded_knowledge))
             response = out_guard.text
             if out_guard.flags:
                 merged_flags = list(metadata.get("guardrail_flags") or ())
                 merged_flags.extend(out_guard.flags)
                 metadata["guardrail_flags"] = sorted(set(merged_flags))
+            if structured and not valid_json(response):
+                return None
             if response and bounded_knowledge:
                 sources = sorted(set(re.findall(r"\[([^\]]+)\]", bounded_knowledge)))
                 if sources:
                     metadata["citations"] = [{"citation": source} for source in sources]
-                    if not any(f"[{source}]" in response for source in sources):
+                    if not structured and not any(f"[{source}]" in response for source in sources):
                         suffix = " Sources: " + ", ".join(f"[{source}]" for source in sources)
                         response = f"{response}{suffix}"
                         if on_text_delta is not None and stream_is_tool is False:

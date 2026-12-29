@@ -1,11 +1,12 @@
 # Core backend dependencies
-fastapi==0.126.0
+fastapi==0.169.1
+starlette==1.11.2
 uvicorn==0.38.0
-python-multipart==0.0.21
+python-multipart==0.0.37
 vaderSentiment==3.3.2
 
 # Distributed rate limiting
-fastapi-limiter==0.1.0
+fastapi-limiter==0.1.6
 redis==5.0.8
 prometheus-client==0.16.0
 argon2-cffi==25.1.0

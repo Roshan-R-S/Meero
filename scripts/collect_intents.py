@@ -24,10 +24,22 @@ def quotas(training):
     return result
 
 
+def near_match(query, candidates):
+    from difflib import get_close_matches
+
+    normalized = key(query)
+    return bool(get_close_matches(normalized, sorted(candidates), n=1, cutoff=0.88))
+
+
 def collect(candidate, training=False):
     path, other = (TRAIN, HOLDOUT) if training else (HOLDOUT, TRAIN)
     if path.with_suffix(".sha256").exists():
-        if not training:
+        if training:
+            from scripts.train_v4 import frozen
+
+            if not frozen(path):
+                raise ValueError("Frozen training data changed")
+        else:
             check(candidate)
         print("This collection is frozen.")
         return 0
@@ -43,6 +55,8 @@ def collect(candidate, training=False):
         return row[field] if row.get("group", "intent") == "intent" else row["group"]
 
     def save():
+        if path.exists():
+            path.with_suffix(".bak").write_bytes(path.read_bytes())
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"cases": rows}, indent=2), encoding="utf8")
         tmp.replace(path)
@@ -57,7 +71,7 @@ def collect(candidate, training=False):
         remaining = [k for k, n in targets.items() if counts[k] < n]
         name = remaining[idx % len(remaining)] if remaining else None
         prompt = (
-            f"{name} ({counts[name]}/{targets[name]})"
+            f"{name} ({counts[name]}/{targets[name]}, {counts[name] / targets[name]:.0%}, {targets[name] - counts[name]} remaining)"
             if name
             else "Complete. Type /finish after review"
         )
@@ -104,6 +118,16 @@ def collect(candidate, training=False):
         ):
             print("Invalid, duplicated or previously used phrase.")
             continue
+        if near_match(q, reserved | {key(row["query"]) for row in rows}):
+            if (
+                input(
+                    "Similar wording found. Independently authored and meaningfully distinct? [y/N] "
+                )
+                .strip()
+                .lower()
+                != "y"
+            ):
+                continue
         if (
             input(f"Confirm original, reviewed {name} example {ascii(q)} [y/N] ").strip().lower()
             != "y"

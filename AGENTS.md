@@ -32,12 +32,12 @@ See `docs/ARCHITECTURE.md` for the fuller repository and runtime map.
 ## Validation
 
 ```powershell
-.\.venv\Scripts\python.exe verify_changes.py
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m ruff format --check .
-.\.venv\Scripts\python.exe scripts\secret_scan.py
-.\.venv\Scripts\python.exe scripts\check_artifact_hygiene.py
+.\build\ci312-full\Scripts\python.exe verify_changes.py
+.\build\ci312-full\Scripts\python.exe -m pytest -q
+.\build\ci312-full\Scripts\python.exe -m ruff check .
+.\build\ci312-full\Scripts\python.exe -m ruff format --check .
+.\build\ci312-full\Scripts\python.exe scripts\secret_scan.py
+.\build\ci312-full\Scripts\python.exe scripts\check_artifact_hygiene.py
 cd frontend
 pnpm exec vitest run
 pnpm lint

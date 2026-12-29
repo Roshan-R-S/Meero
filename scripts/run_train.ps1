@@ -2,14 +2,15 @@ Param(
     [switch]$InstallRequirements
 )
 
-# Activate virtualenv (assumes .venv in project root)
-if (Test-Path -Path .\.venv\Scripts\Activate.ps1) {
-    . .\.venv\Scripts\Activate.ps1
+$python = Join-Path $PSScriptRoot '..\build\ci312-full\Scripts\python.exe'
+if (!(Test-Path -LiteralPath $python)) {
+    throw "Set up the Python 3.12 environment described in README.md first."
 }
 
 if ($InstallRequirements) {
     Write-Host "Installing pinned requirements..."
-    pip install -r requirements.txt
+    & $python -m pip install -r requirements.txt
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 
 # Reproducible environment variables
@@ -19,6 +20,7 @@ $env:TF_ENABLE_ONEDNN_OPTS = "0"
 $env:OMP_NUM_THREADS = "1"
 
 Write-Host "Starting deterministic training..."
-python scripts/train_and_package.py --epochs 100 --batch 8 --out-dir models 2>&1 | Tee-Object -FilePath training.log
+& $python scripts/train_and_package.py --epochs 100 --batch 8 --out-dir models 2>&1 | Tee-Object -FilePath training.log
 
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Write-Host "Training complete. Logs: training.log"

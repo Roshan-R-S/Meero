@@ -212,8 +212,8 @@ def compare(seed, source, configs=None):
         model.fit(
             encode(train),
             labels,
-            batch_size=64,
-            epochs=40 if tuned else 25,
+            batch_size=settings.get("batch", 64),
+            epochs=60 if settings else 40 if tuned else 25,
             class_weight={
                 i: len(labels) / (len(set(y)) * int(n)) for i, n in enumerate(np.bincount(labels))
             }
@@ -273,13 +273,26 @@ def main():
             )
 
         top = sorted(first, key=lambda k: rank(first[k]), reverse=True)[:3]
-        trials = {42: first}
+        second = compare(42, src, {k: dict(settings[k], batch=32) for k in top})
+        for k in top:
+            settings[k]["batch"] = 32 if rank(second[k]) > rank(first[k]) else 64
+        trials = {42: {k: (second[k] if settings[k]["batch"] == 32 else first[k]) for k in top}}
         for seed in (53, 71):
             trials[seed] = compare(seed, src, {k: settings[k] for k in top})
         best = max(top, key=lambda k: min(rank(r[k]) for r in trials.values()))
         output = src.with_name("screen.json")
         output.write_text(
-            json.dumps(dict(settings=settings, trials=trials, shortlist=top, best=best), indent=2),
+            json.dumps(
+                dict(
+                    screen64=first,
+                    screen32=second,
+                    settings=settings,
+                    trials=trials,
+                    shortlist=top,
+                    best=best,
+                ),
+                indent=2,
+            ),
             encoding="utf8",
         )
         print("Development ranking only", best, settings[best])

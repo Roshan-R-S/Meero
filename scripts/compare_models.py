@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,12 +33,16 @@ MODELS = {
 
 
 def digest(path):
+    checksum = hashlib.sha256()
     with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            checksum.update(chunk)
+    return checksum.hexdigest()
 
 
-def version():
+def version(suite="v2"):
     h = hashlib.sha256(importlib.metadata.version("llama-cpp-python").encode())
+    h.update(suite.encode())
     for name in [
         "scripts/check_local_llm.py",
         "scripts/assistant_benchmark.py",
@@ -51,7 +56,61 @@ def version():
     return h.hexdigest()[:16]
 
 
-def run(alias, model, stage, v, resume):
+def gpu_ready(limit=300):
+    deadline = time.monotonic() + limit
+    good = 0
+    while time.monotonic() <= deadline:
+        try:
+            usage, free = map(
+                int,
+                subprocess.check_output(
+                    [
+                        "nvidia-smi",
+                        "-i",
+                        "0",
+                        "--query-gpu=utilization.gpu,memory.free",
+                        "--format=csv,noheader,nounits",
+                    ],
+                    timeout=5,
+                    text=True,
+                )
+                .strip()
+                .split(","),
+            )
+        except (ValueError, OSError, subprocess.SubprocessError):
+            return False
+        good = good + 1 if usage < 30 and free >= 4096 else 0
+        if good == 3:
+            return True
+        time.sleep(5)
+    return False
+
+
+def monitored(cmd, env, checkpoint):
+    with subprocess.Popen(
+        cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    ) as child:
+        last = time.monotonic()
+        stamp = None
+        try:
+            while True:
+                try:
+                    out, err = child.communicate(timeout=10)
+                    return subprocess.CompletedProcess(cmd, child.returncode, out, err)
+                except subprocess.TimeoutExpired:
+                    current = checkpoint.stat().st_mtime_ns if checkpoint.exists() else None
+                    if current != stamp:
+                        last = time.monotonic()
+                        stamp = current
+                    if time.monotonic() - last >= 120:
+                        raise
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.communicate()
+
+
+def run(alias, model, stage, v, resume, suite="v2", attempt=0):
     dest = OUT / v / (alias + "-" + stage + ".json")
     dest.parent.mkdir(parents=True, exist_ok=True)
     if resume and dest.exists():
@@ -75,7 +134,7 @@ def run(alias, model, stage, v, resume):
         args = []
     elif stage.endswith("strict"):
         script = "check_local_llm"
-        args += ["--runs", "3"]
+        args += ["--runs", "3", "--suite-version", suite]
     else:
         script = "assistant_benchmark"
         args += ["--session", session]
@@ -84,17 +143,34 @@ def run(alias, model, stage, v, resume):
         elif (OUT.parent / "reviews" / (session + ".json")).exists():
             print("Existing checkpoint. Use --resume.")
             return 1
-    env = dict(os.environ, LOCAL_LLM_MODEL_PATH=str(model), LLM_GPU_LAYERS="auto")
+    env = dict(
+        os.environ, MEERO_STRICT_SUITE=suite, LOCAL_LLM_MODEL_PATH=str(model), LLM_GPU_LAYERS="auto"
+    )
     for key in ("PYTHONHOME", "UV_INTERNAL__PYTHONHOME"):
         env.pop(key, None)
+    if (device == "gpu" or stage == "performance") and not gpu_ready():
+        print("BLOCKED - GPU busy or metrics unavailable", flush=True)
+        return 4
+    if dest.exists():
+        archive = dest.parent / "archive"
+        archive.mkdir(exist_ok=True)
+        (archive / f"{dest.stem}-{time.time_ns()}.json").write_bytes(dest.read_bytes())
     print(alias, stage, flush=True)
     try:
-        proc = subprocess.run(
-            [sys.executable, "scripts/" + script + ".py", *args],
-            cwd=ROOT,
-            env=env,
-            capture_output=True,
-            timeout=3600,
+        proc = (
+            monitored(
+                [sys.executable, "scripts/" + script + ".py", *args],
+                env,
+                OUT.parent / "reviews" / (session + ".json"),
+            )
+            if stage.endswith("assistant")
+            else subprocess.run(
+                [sys.executable, "scripts/" + script + ".py", *args],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                timeout=3600,
+            )
         )
         rows = []
         for line in proc.stdout.splitlines():
@@ -130,6 +206,8 @@ def run(alias, model, stage, v, resume):
     temp.write_text(json.dumps(record, indent=2))
     temp.replace(dest)
     print("exit", code, error, flush=True)
+    if not complete and attempt == 0:
+        return run(alias, model, stage, v, True, suite, 1)
     return code if complete else 1
 
 
@@ -257,6 +335,7 @@ def main():
     )
     p.add_argument("--model", choices=MODELS)
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--suite-version", choices=("v1", "v2"), default="v2")
     a = p.parse_args()
     valid = {}
     for alias, (name, sha) in MODELS.items():
@@ -271,7 +350,7 @@ def main():
         print(alias, "verified", flush=True)
     if a.stage == "check":
         return 0
-    v = version()
+    v = version(a.suite_version)
     if a.stage == "status":
         status(v)
         return 0
@@ -283,7 +362,9 @@ def main():
             for stage in (
                 [device] if device == "performance" else [device + "-strict", device + "-assistant"]
             ):
-                codes.append(run(alias, path, stage, v, a.resume))
+                codes.append(run(alias, path, stage, v, a.resume, a.suite_version))
+                if codes[-1] == 4:
+                    return 3
                 if codes[-1] == 1:
                     break
     summaries = status(v)

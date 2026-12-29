@@ -165,7 +165,7 @@ Preferred locations:
 Use a trusted model URL and its published SHA-256 checksum:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\download_models.py `
+.\build\ci312-full\Scripts\python.exe scripts\download_models.py `
   --url <model-url> `
   --dest models\local-stt\vosk-en-us `
   --sha256 <published-sha256> `

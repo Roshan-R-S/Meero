@@ -128,6 +128,8 @@ def prepare(folder, originals=None):
             "what is the cost of ",
         )
     ]
+    if originals and any(key(c["query"]) in reserved or key(c["query"]) in seen for c in negatives):
+        raise ValueError("Development negatives overlap training or independent data")
     for name, items in [("train", rows), ("negatives", negatives)]:
         (folder / (name + ".json")).write_text(
             json.dumps(dict(cases=items), indent=1), encoding="utf8"

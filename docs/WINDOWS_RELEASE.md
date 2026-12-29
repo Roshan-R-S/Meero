@@ -81,7 +81,7 @@ No application update should replace model files automatically.
 
 ```powershell
 .\build\win312\Scripts\python.exe scripts\capability_check.py --profile desktop --strict
-.\.venv\Scripts\python.exe scripts\runtime_upgrade.py backup `
+.\build\ci312-full\Scripts\python.exe scripts\runtime_upgrade.py backup `
   --backup-root $env:LOCALAPPDATA\Meero\backups
 ```
 
@@ -90,7 +90,7 @@ When frozen, Meero defaults to `%LOCALAPPDATA%\Meero\data`; source checkouts
 continue to use `data/`. To copy a prior runtime without replacing newer files:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\runtime_upgrade.py migrate `
+.\build\ci312-full\Scripts\python.exe scripts\runtime_upgrade.py migrate `
   --source C:\OldMeero\data `
   --destination $env:LOCALAPPDATA\Meero\data
 ```
