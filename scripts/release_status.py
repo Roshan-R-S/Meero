@@ -19,7 +19,8 @@ def main():
     p.add_argument("--candidate", type=Path, default=ROOT / "build/candidates/neural-v4")
     p.add_argument("--exe", type=Path, default=ROOT / "build/gpu-stage-v3/dist/Meero/Meero.exe")
     a = p.parse_args()
-    status(version())
+    reports_by_model = {r["model"]: r for r in status(version())}
+    selected = reports_by_model[a.model]
     for path, count in ((HOLDOUT.with_name("originals.json"), 1800), (HOLDOUT, 1000)):
         size = len(json.loads(path.read_text("utf8"))["cases"]) if path.exists() else 0
         print(path.name, size, "of", count, "frozen" if frozen(path) else "not frozen")
@@ -63,6 +64,17 @@ def main():
         )
     if "windows-release" not in seen:
         print("No matching completed release validation.")
+    if not ready:
+        if selected["missing"]:
+            print("Next: resume comparison for", a.model, selected["missing"])
+        elif selected["failed"]:
+            print("Next: investigate failed categories", selected["failed"])
+        elif not frozen(HOLDOUT.with_name("originals.json")):
+            print("Next: collect reviewed training phrases")
+        elif not frozen(HOLDOUT):
+            print("Next: finish independent evaluation collection")
+        else:
+            print("Next: review the latest qualification blockers")
     print("Windows release", "READY" if ready else "HOLD")
     return 0 if ready else 3
 

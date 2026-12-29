@@ -26,16 +26,6 @@ jobs:
         with:
           version: 10
 
-      - name: Cache pnpm store and .pnpm
-        uses: actions/cache@6849a6489940f00c2f30c0fb92c6274307ccb58a # v4.2.3
-        with:
-          path: |
-            ~/.pnpm-store
-            frontend/node_modules/.pnpm
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('frontend/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-
-
       - name: Install frontend dependencies (pnpm)
         run: |
           cd frontend

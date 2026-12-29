@@ -39,7 +39,7 @@ See the [project status and test history](docs/ROADMAP.md).
 ## Requirements
 
 - Windows 10/11 recommended for desktop-assistant features
-- Python 3.10 or later (64-bit)
+- Python 3.12 (64-bit)
 - Node.js 20.19 or later and pnpm
 - Optional: local Vosk, Piper, XTTS, and GGUF model files for enhanced voice/LLM features
 
@@ -49,11 +49,13 @@ Run these commands from the repository root in PowerShell. The backend and front
 
 ### 1. Set up Python and configuration
 
+Use a separate Python 3.12 environment for backend development and full tests. Keep any existing Python 3.10 `.venv` for rollback. The Windows desktop launchers use their own environments.
+
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+py -3.12 -m venv build\ci312-full
+.\build\ci312-full\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt -r requirements-test-full.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
@@ -67,7 +69,7 @@ WEB_SAFE_MODE=true
 ### 2. Start the backend (terminal 1)
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+.\build\ci312-full\Scripts\python.exe -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
 The health endpoint is available at <http://127.0.0.1:8000/health>.
@@ -173,12 +175,12 @@ Never expose a development server to an untrusted network. If you enable API pro
 From the repository root:
 
 ```powershell
-.\.venv\Scripts\python.exe verify_changes.py
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m ruff format --check .
-.\.venv\Scripts\python.exe scripts\secret_scan.py
-.\.venv\Scripts\python.exe scripts\check_artifact_hygiene.py
+.\build\ci312-full\Scripts\python.exe verify_changes.py
+.\build\ci312-full\Scripts\python.exe -m pytest -q
+.\build\ci312-full\Scripts\python.exe -m ruff check .
+.\build\ci312-full\Scripts\python.exe -m ruff format --check .
+.\build\ci312-full\Scripts\python.exe scripts\secret_scan.py
+.\build\ci312-full\Scripts\python.exe scripts\check_artifact_hygiene.py
 ```
 
 For the frontend:
@@ -201,8 +203,8 @@ See [Windows setup, launch and validation](docs/WINDOWS.md) for the one-click la
 The Windows release is a PyInstaller one-directory package. It contains the desktop host and built frontend; models, runtime data, captures, audit logs, and secrets remain outside the package.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\capability_check.py --strict
-.\.venv\Scripts\python.exe scripts\runtime_upgrade.py backup --backup-root $env:LOCALAPPDATA\Meero\backups
+.\build\ci312-full\Scripts\python.exe scripts\capability_check.py --strict
+.\build\ci312-full\Scripts\python.exe scripts\runtime_upgrade.py backup --backup-root $env:LOCALAPPDATA\Meero\backups
 ```
 
 For a package build, follow [docs/WINDOWS_RELEASE.md](docs/WINDOWS_RELEASE.md). Models should be installed separately and can be verified with a SHA-256 release manifest.
@@ -223,7 +225,7 @@ docs/          architecture and Windows release documentation
 
 ```powershell
 # Development backend
-.\.venv\Scripts\python.exe -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+.\build\ci312-full\Scripts\python.exe -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 
 # Development frontend (run from frontend/)
 pnpm run dev

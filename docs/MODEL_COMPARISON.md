@@ -1,5 +1,32 @@
 # Windows GGUF comparison
 
+## 300-case development comparison
+
+The original prompt made 87 errors. Format guidance and conditional format guidance each made 104. The reasoning variant made 85. The two fewer errors came from memory questions. All variants missed all 50 exact-output reasoning items. Sampled replies included verbose explanations and extra words. These counts include heuristic checks and cannot certify safety.
+
+The selected reasoning variant passed three GPU strict trials at 100/100. On the frozen assistant suite it reached 340/350 objective answers, including 44/50 reasoning against a minimum of 45. The original scored 341/350, so the application retains its original prompt. The experimental GPU trial is reproducible through scripts/verify_prompt.py with sample, strict or assistant. No human scores were assigned.
+
+The v2 GPU screens for Llama 1B and 3B reached 87 and 92 exact respectively. Both failed automatic qualification and did not advance to additional CPU trials.
+
+## Version 2 benchmark audit
+
+The previous comparison below used v1. V2 preserves 80 prompts unchanged and asks for the second entry as written, without sorting, on the other 20. The expected answers and thresholds remain identical. Automated checks verify all 100 answers and separate development prompts. Each suite has a pinned digest and independent checkpoint namespace.
+
+On the original Qwen prompt, three RTX 4050 trials each scored 80/100 on v1 and 100/100 on v2. That increase measures wording sensitivity. The development comparison produced 35 errors with the original, 33 with format guidance and 30 with format plus clarification. Each variant received the same 64 synthetic cases. The uncertainty check uses keyword matching and requires human follow-up for qualitative judgments.
+
+The clarification variant was rejected. It reached 100/100 on each of three v2 trials per device and improved GPU reasoning to 49/50. Its overall objective score fell to 304/350 on GPU and 301/350 on CPU. Instruction following, knowledge and code missed their targets. The original runtime prompt was restored. The development variants remain in scripts/prompt_trials.py. Strict evaluation now scores streamed text before final cleanup. Historical scores used the normal response cleanup. Raw assistant checkpoints remain local.
+
+## Restored prompt results
+
+| Model | v2 strict GPU and CPU | GPU objective | CPU objective |
+| --- | --- | --- | --- |
+| Qwen 4B | 100/100 each run | 341/350 | 338/350 |
+| Ministral 3B | 100/100 each run | 248/350 | 247/350 |
+
+Qwen still missed the CPU reasoning requirement. The stalled GPU checkpoint resumed successfully. All five performance cases completed, with 2,048-token short medians of 590 ms CPU and 47 ms GPU. The resumed assistant latency combines observations from two sessions. Treat timing during contention as provisional. Ministral still missed math, reasoning, code and format targets and emitted internal markers. Both remain ineligible. GPT4All qualification and human scoring have not been reached.
+
+## Earlier workflow and results
+
 Use PowerShell in the project root. These commands use existing local files. They never install, delete, promote or switch models in the everyday launcher.
 
 ~~~powershell

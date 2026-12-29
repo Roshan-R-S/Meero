@@ -66,6 +66,7 @@ def main():
         subprocess.run([sys.executable, "scripts/" + name + ".py", *args], check=True, cwd=ROOT)
 
     source = dest / "train.json"
+    run("compare_intents", "--source", source)
     run("compare_intents", "--source", source, "--screen")
     report = json.loads((dest / "screen.json").read_text("utf8"))
     run(
@@ -73,9 +74,9 @@ def main():
         "--v4-setting",
         report["best"],
         "--epochs",
-        "40",
+        "60",
         "--batch",
-        "64",
+        str(report["settings"][report["best"]]["batch"]),
         "--training-cases",
         source,
         "--out-dir",

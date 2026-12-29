@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import statistics
 import subprocess
 import sys
@@ -32,7 +33,7 @@ def measure(device, context, layers):
     timings = []
     first = []
     correct = tokens = 0
-    for q, y in list(cases())[:20]:
+    for q, y in list(cases(os.getenv("MEERO_STRICT_SUITE", "v2")))[:20]:
         start = time.perf_counter()
         chunks = []
         for tok in engine.generate_response_stream(

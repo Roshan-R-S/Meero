@@ -25,8 +25,16 @@ def test_blocked_worker_is_replaced_after_cancellation():
 
     thread = threading.Thread(target=run_blocked_job)
     started = time.monotonic()
+    submitted = threading.Event()
+    original_check = cancellation.is_cancelled
+
+    def observe_submission():
+        submitted.set()
+        return original_check()
+
+    cancellation.is_cancelled = observe_submission
     thread.start()
-    time.sleep(0.1)
+    assert submitted.wait(2)
     cancellation.cancel()
     thread.join(timeout=1)
 

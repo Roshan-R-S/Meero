@@ -1,5 +1,18 @@
 # Running Meero on Windows
 
+## Windows AI quality trials
+
+Use Compare-Meero-Models.cmd --model qwen for the audited v2 suite. Add --suite-version v1 for a historical wording comparison. Use the same model alias with Meero-Release-Status.cmd. Only v2 can qualify a Windows release. Model selection for a trial does not enable daily AI.
+
+Optimize-Meero-Qwen.cmd runs 300 separate synthetic cases per prompt across four variants. Development error counts include heuristic checks for conversation, uncertainty and safety. Human review is still required. Check-Meero-Datasets.cmd reports progress and overlap without displaying user text. Check-Meero-Security.cmd refreshes the audits.
+
+GPU comparison requires three readings five seconds apart below 30% utilization and at least 4,096 MiB free on GPU 0. Allow five minutes for availability. A stalled assistant worker is stopped after two minutes without checkpoint progress and retried once. Previous incomplete reports are archived. A busy device returns a blocked result. Run build/dev312/Scripts/python.exe scripts/windows_stability.py separately for ten repetitions each of the voice-worker and WebKit history tests under normal conditions and again with one CPU worker busy.
+ Run inference jobs sequentially. Private trial checkpoints live under build/validation.
+
+The collection tools warn about similar wording. Review meaning independently before confirming a phrase. Frozen training and evaluation files are separate. See [neural training](NEURAL_TRAINING.md).
+
+## Desktop startup
+
 Double-click **Start-Meero.cmd** in the project root. Leave its console open. After the desktop checks and server startup, the browser opens http://127.0.0.1:8000/ui/. Try “what time is it” in text mode first. Press Ctrl+C in the console to stop. If port 8000 is occupied, set MEERO_DESKTOP_PORT to another free port before launching. Do not stop an unrelated process.
 
 The launcher uses the isolated Python 3.12 environment, Windows SAPI and local speech recognition. It defaults to deterministic commands with the GGUF fallback off. An explicit process setting of USE_LLM=true enables experimental local inference. The neural candidate remains staged. Keep USE_NEURAL_NET=false until a replacement passes independent evaluation.

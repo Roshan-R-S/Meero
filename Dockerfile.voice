@@ -1,9 +1,9 @@
-FROM python:3.10-slim AS wheels
+FROM python:3.12-slim AS wheels
 WORKDIR /build
 COPY requirements-websafe.txt requirements-base.txt requirements-ai.txt requirements-actions.txt requirements-voice.txt ./
 RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements-websafe.txt -r requirements-voice.txt
 
-FROM python:3.10-slim AS runtime
+FROM python:3.12-slim AS runtime
 ENV PYTHONUNBUFFERED=1 LOCAL_DESKTOP_MODE=false WEB_SAFE_MODE=true
 RUN apt-get update \
     && apt-get install -y --no-install-recommends espeak-ng libsndfile1 \

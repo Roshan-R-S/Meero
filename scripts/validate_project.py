@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from scripts.compare_models import MODELS, boundary_errors, digest
+from scripts.compare_models import MODELS, boundary_errors, digest, gpu_ready
 from scripts.hardware_trials import GROUPS, collect
 
 PROFILES = (
@@ -153,7 +153,7 @@ def decision(results, release, complete):
     )
 
 
-def identity(alias, candidate, exe):
+def identity(alias, candidate, exe, suite="v2"):
     """Bind operator evidence to the selected runtime and exact staged artifacts."""
     model = ROOT / "models" / MODELS[alias][0]
     files = [
@@ -211,7 +211,7 @@ def identity(alias, candidate, exe):
     hashes = {str(p.resolve()): digest(p) if p.is_file() else None for p in files}
     if hashes[str(model.resolve())] != MODELS[alias][1]:
         raise ValueError("Missing or changed GGUF")
-    return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()[:20]
+    return hashlib.sha256(json.dumps([suite, hashes], sort_keys=True).encode()).hexdigest()[:20]
 
 
 def review_ready(folder, signature, session):
@@ -247,7 +247,10 @@ def main():
         "--exe", type=Path, default=ROOT / "build/gpu-stage-v3/dist/Meero/Meero.exe"
     )
     parser.add_argument("--session", default="guided")
+    parser.add_argument("--suite-version", choices=("v1", "v2"), default="v2")
     args = parser.parse_args()
+    if args.profile == "windows-release" and args.suite_version != "v2":
+        parser.error("Release requires audited suite v2")
     if not re.fullmatch("[a-zA-Z0-9_-]{1,64}", args.session):
         parser.error("Invalid session name")
     if args.endurance and args.profile not in ("performance", "windows-release"):
@@ -268,12 +271,13 @@ def main():
     signature = None
     if bound:
         try:
-            signature = identity(args.model, args.candidate, args.exe)
+            signature = identity(args.model, args.candidate, args.exe, args.suite_version)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
         args.session += "-" + signature
         os.environ.update(
             LOCAL_LLM_MODEL_PATH=str((ROOT / "models" / MODELS[args.model][0]).resolve()),
+            MEERO_STRICT_SUITE=args.suite_version,
             LLM_GPU_LAYERS="auto",
             LLM_CONTEXT_SIZE="2048",
         )
@@ -322,6 +326,7 @@ def main():
                     profile=args.profile,
                     candidate_id=signature,
                     session=args.session,
+                    suite_version=args.suite_version,
                     model=args.model if bound else None,
                     python=sys.version,
                     results=results,
@@ -495,7 +500,10 @@ def main():
             )
         run("audit-frontend", pnpm, "audit", "--json", frontend=True)
     if release or args.profile == "gpu":
-        run("gpu", gpu, "scripts/gpu_probe.py")
+        if gpu_ready():
+            run("gpu", gpu, "scripts/gpu_probe.py")
+        else:
+            record("gpu", "BLOCKED", reason="Insufficient GPU headroom or telemetry unavailable")
         if results[-1]["status"] == "PASS":
             run("gpu-benchmark", gpu, "scripts/benchmark_devices.py")
         else:
@@ -634,6 +642,8 @@ def main():
             "local-llm",
             host,
             "scripts/check_local_llm.py",
+            "--suite-version",
+            args.suite_version,
             "--backend",
             "gpt4all",
             "--device",
@@ -643,7 +653,14 @@ def main():
         for device in ("cpu", "gpu"):
             prefix = "native" if device == "cpu" else "gpu"
             if device == "gpu" and not any(r["check"] == "gpu" for r in results):
-                run("gpu", gpu, "scripts/gpu_probe.py")
+                if gpu_ready():
+                    run("gpu", gpu, "scripts/gpu_probe.py")
+                else:
+                    record(
+                        "gpu",
+                        "BLOCKED",
+                        reason="Insufficient GPU headroom or telemetry unavailable",
+                    )
             if device == "gpu" and not any(
                 r["check"] == "gpu" and r["status"] == "PASS" for r in results
             ):
@@ -651,7 +668,15 @@ def main():
                 record("gpu-assistant", "BLOCKED", reason="No verified GPU")
                 continue
             options = ["--backend", "llama_cpp", "--device", device]
-            run(prefix + "-llm", gpu, "scripts/check_local_llm.py", *options, timeout=3600)
+            run(
+                prefix + "-llm",
+                gpu,
+                "scripts/check_local_llm.py",
+                *options,
+                "--suite-version",
+                args.suite_version,
+                timeout=3600,
+            )
             run(
                 prefix + "-assistant",
                 gpu,
@@ -750,7 +775,7 @@ def main():
                 )
             else:
                 record(name, "BLOCKED", reason="Requires --endurance")
-    if release and identity(args.model, args.candidate, args.exe) != signature:
+    if release and identity(args.model, args.candidate, args.exe, args.suite_version) != signature:
         record("candidate-changed", "FAIL", reason="Artifacts changed during qualification")
     record("Docker", "DEFERRED", reason="Excluded from Windows qualification")
     write_summary(True)

@@ -15,8 +15,6 @@ import statistics
 import sys
 import time
 
-import numpy as np
-
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import config
 
@@ -89,6 +87,7 @@ def evaluate(
     sample_latency_n=100,
     eval_cases_path=None,
 ):
+    import numpy as np
     from sklearn.metrics import classification_report, confusion_matrix
 
     from ai.keras_compat import load_model_compat, pad_sequences
